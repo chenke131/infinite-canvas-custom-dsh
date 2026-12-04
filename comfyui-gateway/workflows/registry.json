@@ -1,0 +1,6401 @@
+{
+  "version": 1,
+  "workflows": [
+    {
+      "id": "video-h3-ref2va",
+      "name": "video-h3-ref2va",
+      "type": "video",
+      "file": "h3-ref2va-drama-vdn.json",
+      "description": "MiniMax-H3 multi-reference on the VDN 8-step backend (Singularity + VDN stage-dmd-step-250; turbo adapter + TESpeed + Sage + SelfLift, 8 NFE). Supports 1–6 images, 0–2 audio clips and 0–1 video (at least one media). Requires models/vdn/stage-dmd-step-250.",
+      "lora": {
+        "filter": "H3|minimax_h3|TaoMate-H3",
+        "source": "5"
+      },
+      "defaults": {
+        "76.strict_prompt_tags": false
+      },
+      "bindings": {
+        "prompt": {
+          "node": "76",
+          "input": "prompt"
+        },
+        "width": {
+          "node": "76",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap32",
+          "default": 1344
+        },
+        "height": {
+          "node": "76",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap32",
+          "default": 768
+        },
+        "length": {
+          "node": "76",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 124
+        },
+        "seed": {
+          "node": "78",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "74",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 8
+        },
+        "cfg": {
+          "node": "78",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "transition_step": {
+          "node": "78",
+          "input": "transition_step",
+          "from": "params.transition_step",
+          "transform": "int",
+          "default": 6
+        },
+        "lowres_scale": {
+          "node": "78",
+          "input": "lowres_scale",
+          "from": "params.lowres_scale",
+          "default": 0.6
+        },
+        "rho": {
+          "node": "78",
+          "input": "rho",
+          "from": "params.rho",
+          "default": 0
+        },
+        "w_min": {
+          "node": "78",
+          "input": "w_min",
+          "from": "params.w_min",
+          "default": 0.3
+        },
+        "w_max": {
+          "node": "78",
+          "input": "w_max",
+          "from": "params.w_max",
+          "default": 1
+        },
+        "refs": {
+          "node": "76",
+          "input": "ref_images",
+          "from": "image",
+          "array": true,
+          "inputPrefix": "ref_images.ref_image_",
+          "min": 0,
+          "max": 6
+        },
+        "videos": {
+          "node": "76",
+          "input": "ref_videos",
+          "from": "video",
+          "array": true,
+          "inputPrefix": "ref_videos.ref_video_",
+          "audioPrefix": "ref_video_audios.ref_video_audio_",
+          "min": 0,
+          "max": 1,
+          "loadType": "video"
+        },
+        "audios": {
+          "node": "76",
+          "input": "ref_audios",
+          "from": "audio",
+          "array": true,
+          "inputPrefix": "ref_audios.ref_audio_",
+          "min": 0,
+          "max": 2,
+          "loadType": "audio"
+        },
+        "denoise": {
+          "node": "74",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "transition_step",
+          "label": "SelfLift 切换步",
+          "type": "number",
+          "min": 1,
+          "max": 7,
+          "step": 1,
+          "default": 6,
+          "description": "总 8 步：快速 6 步低清 + 2 步全分辨率；质量 5 步低清 + 3 步全分辨率"
+        },
+        {
+          "key": "lowres_scale",
+          "label": "SelfLift 低清比例",
+          "type": "number",
+          "min": 0.25,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.6
+        },
+        {
+          "key": "rho",
+          "label": "SelfLift 锚点校正",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0
+        },
+        {
+          "key": "w_min",
+          "label": "SelfLift w_min",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.3
+        },
+        {
+          "key": "w_max",
+          "label": "SelfLift w_max",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "label": "H3 多参（VDN）",
+      "minMedia": 1,
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "video-h3-t2v",
+      "name": "video-h3-t2v",
+      "type": "video",
+      "file": "h3-ref2va-drama-vdn.json",
+      "description": "MiniMax-H3 text-to-video on the VDN 8-step backend (Singularity + VDN stage-dmd-step-250; turbo adapter + TESpeed + Sage + SelfLift, 8 NFE). No image/audio/video input. Requires models/vdn/stage-dmd-step-250.",
+      "lora": {
+        "filter": "H3|minimax_h3|TaoMate-H3",
+        "source": "5"
+      },
+      "defaults": {
+        "76.strict_prompt_tags": false
+      },
+      "bindings": {
+        "prompt": {
+          "node": "76",
+          "input": "prompt"
+        },
+        "width": {
+          "node": "76",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap32",
+          "default": 1344
+        },
+        "height": {
+          "node": "76",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap32",
+          "default": 768
+        },
+        "length": {
+          "node": "76",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 124
+        },
+        "seed": {
+          "node": "78",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "74",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 8
+        },
+        "cfg": {
+          "node": "78",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "transition_step": {
+          "node": "78",
+          "input": "transition_step",
+          "from": "params.transition_step",
+          "transform": "int",
+          "default": 6
+        },
+        "lowres_scale": {
+          "node": "78",
+          "input": "lowres_scale",
+          "from": "params.lowres_scale",
+          "default": 0.6
+        },
+        "rho": {
+          "node": "78",
+          "input": "rho",
+          "from": "params.rho",
+          "default": 0
+        },
+        "w_min": {
+          "node": "78",
+          "input": "w_min",
+          "from": "params.w_min",
+          "default": 0.3
+        },
+        "w_max": {
+          "node": "78",
+          "input": "w_max",
+          "from": "params.w_max",
+          "default": 1
+        },
+        "task_type": {
+          "node": "76",
+          "input": "task_type",
+          "default": "T2VA"
+        },
+        "denoise": {
+          "node": "74",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "transition_step",
+          "label": "SelfLift 切换步",
+          "type": "number",
+          "min": 1,
+          "max": 7,
+          "step": 1,
+          "default": 6,
+          "description": "总 8 步：快速 6 步低清 + 2 步全分辨率；质量 5 步低清 + 3 步全分辨率"
+        },
+        {
+          "key": "lowres_scale",
+          "label": "SelfLift 低清比例",
+          "type": "number",
+          "min": 0.25,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.6
+        },
+        {
+          "key": "rho",
+          "label": "SelfLift 锚点校正",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0
+        },
+        {
+          "key": "w_min",
+          "label": "SelfLift w_min",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.3
+        },
+        {
+          "key": "w_max",
+          "label": "SelfLift w_max",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "label": "H3 文生视频（VDN）",
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "video-h3-frames",
+      "name": "video-h3-frames",
+      "type": "video",
+      "file": "h3-ref2va-drama-vdn.json",
+      "description": "MiniMax-H3 first/last-frame video on the VDN 8-step backend (VDN stage-dmd-step-250 + TESpeed + Sage + SelfLift, 8 NFE). Requires 1–2 images: first, last, or both; task_type switches I2VA/L2VA/FL2VA.",
+      "lora": {
+        "filter": "H3|minimax_h3|TaoMate-H3",
+        "source": "5"
+      },
+      "defaults": {
+        "76.strict_prompt_tags": false
+      },
+      "bindings": {
+        "prompt": {
+          "node": "76",
+          "input": "prompt"
+        },
+        "width": {
+          "node": "76",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap32",
+          "default": 1344
+        },
+        "height": {
+          "node": "76",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap32",
+          "default": 768
+        },
+        "length": {
+          "node": "76",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 124
+        },
+        "seed": {
+          "node": "78",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "74",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 8
+        },
+        "cfg": {
+          "node": "78",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "transition_step": {
+          "node": "78",
+          "input": "transition_step",
+          "from": "params.transition_step",
+          "transform": "int",
+          "default": 6
+        },
+        "lowres_scale": {
+          "node": "78",
+          "input": "lowres_scale",
+          "from": "params.lowres_scale",
+          "default": 0.6
+        },
+        "rho": {
+          "node": "78",
+          "input": "rho",
+          "from": "params.rho",
+          "default": 0
+        },
+        "w_min": {
+          "node": "78",
+          "input": "w_min",
+          "from": "params.w_min",
+          "default": 0.3
+        },
+        "w_max": {
+          "node": "78",
+          "input": "w_max",
+          "from": "params.w_max",
+          "default": 1
+        },
+        "task_type": {
+          "node": "76",
+          "input": "task_type",
+          "from": "params.frameMode",
+          "map": {
+            "first": "I2VA",
+            "last": "L2VA",
+            "both": "FL2VA"
+          },
+          "default": "FL2VA"
+        },
+        "frames": {
+          "node": "76",
+          "input": "first_frame",
+          "from": "image",
+          "frameMode": true,
+          "firstInput": "first_frame",
+          "lastInput": "last_frame",
+          "max": 2
+        },
+        "denoise": {
+          "node": "74",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "transition_step",
+          "label": "SelfLift 切换步",
+          "type": "number",
+          "min": 1,
+          "max": 7,
+          "step": 1,
+          "default": 6,
+          "description": "总 8 步：快速 6 步低清 + 2 步全分辨率；质量 5 步低清 + 3 步全分辨率"
+        },
+        {
+          "key": "lowres_scale",
+          "label": "SelfLift 低清比例",
+          "type": "number",
+          "min": 0.25,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.6
+        },
+        {
+          "key": "rho",
+          "label": "SelfLift 锚点校正",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0
+        },
+        {
+          "key": "w_min",
+          "label": "SelfLift w_min",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.3
+        },
+        {
+          "key": "w_max",
+          "label": "SelfLift w_max",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "label": "H3 首尾帧（VDN）",
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "video-h3-ref2va-novdn",
+      "name": "video-h3-ref2va-novdn",
+      "type": "video",
+      "file": "h3-ref2va-drama.json",
+      "description": "MiniMax-H3 multi-reference on the original canvas chain (LightX2V 8-step LoRA + SolAttn/Sage + TESpeed + SelfLift + SigmaRefiner, 9 NFE; no VDN). Supports 1–6 images, 0–2 audio clips and 0–1 video (at least one media).",
+      "lora": {
+        "filter": "H3|minimax_h3|TaoMate-H3",
+        "source": "5"
+      },
+      "defaults": {
+        "76.strict_prompt_tags": false
+      },
+      "bindings": {
+        "prompt": {
+          "node": "76",
+          "input": "prompt"
+        },
+        "width": {
+          "node": "76",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap32",
+          "default": 1344
+        },
+        "height": {
+          "node": "76",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap32",
+          "default": 768
+        },
+        "length": {
+          "node": "76",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 124
+        },
+        "seed": {
+          "node": "78",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "74",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 8
+        },
+        "cfg": {
+          "node": "78",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "transition_step": {
+          "node": "78",
+          "input": "transition_step",
+          "from": "params.transition_step",
+          "transform": "int",
+          "default": 6
+        },
+        "lowres_scale": {
+          "node": "78",
+          "input": "lowres_scale",
+          "from": "params.lowres_scale",
+          "default": 0.6
+        },
+        "rho": {
+          "node": "78",
+          "input": "rho",
+          "from": "params.rho",
+          "default": 0
+        },
+        "w_min": {
+          "node": "78",
+          "input": "w_min",
+          "from": "params.w_min",
+          "default": 0.3
+        },
+        "w_max": {
+          "node": "78",
+          "input": "w_max",
+          "from": "params.w_max",
+          "default": 1
+        },
+        "refs": {
+          "node": "76",
+          "input": "ref_images",
+          "from": "image",
+          "array": true,
+          "inputPrefix": "ref_images.ref_image_",
+          "min": 0,
+          "max": 6
+        },
+        "videos": {
+          "node": "76",
+          "input": "ref_videos",
+          "from": "video",
+          "array": true,
+          "inputPrefix": "ref_videos.ref_video_",
+          "audioPrefix": "ref_video_audios.ref_video_audio_",
+          "min": 0,
+          "max": 1,
+          "loadType": "video"
+        },
+        "audios": {
+          "node": "76",
+          "input": "ref_audios",
+          "from": "audio",
+          "array": true,
+          "inputPrefix": "ref_audios.ref_audio_",
+          "min": 0,
+          "max": 2,
+          "loadType": "audio"
+        },
+        "lora_strength": {
+          "node": "5",
+          "input": "strength_model",
+          "from": "params.lora_strength",
+          "default": 1
+        },
+        "denoise": {
+          "node": "74",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "transition_step",
+          "label": "SelfLift 切换步",
+          "type": "number",
+          "min": 1,
+          "max": 7,
+          "step": 1,
+          "default": 6,
+          "description": "8 步时最大 7"
+        },
+        {
+          "key": "lowres_scale",
+          "label": "SelfLift 低清比例",
+          "type": "number",
+          "min": 0.25,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.6
+        },
+        {
+          "key": "rho",
+          "label": "SelfLift 锚点校正",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0
+        },
+        {
+          "key": "w_min",
+          "label": "SelfLift w_min",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.3
+        },
+        {
+          "key": "w_max",
+          "label": "SelfLift w_max",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 强度",
+          "type": "number",
+          "min": -4,
+          "max": 4,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "label": "H3 多参（无VDN）",
+      "minMedia": 1,
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "video-h3-t2v-novdn",
+      "name": "video-h3-t2v-novdn",
+      "type": "video",
+      "file": "h3-ref2va-drama.json",
+      "description": "MiniMax-H3 text-to-video on the original canvas chain (LightX2V 8-step LoRA + SolAttn/Sage + TESpeed + SelfLift + SigmaRefiner, 9 NFE; no VDN). No image/audio/video input.",
+      "lora": {
+        "filter": "H3|minimax_h3|TaoMate-H3",
+        "source": "5"
+      },
+      "defaults": {
+        "76.strict_prompt_tags": false
+      },
+      "bindings": {
+        "prompt": {
+          "node": "76",
+          "input": "prompt"
+        },
+        "width": {
+          "node": "76",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap32",
+          "default": 1344
+        },
+        "height": {
+          "node": "76",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap32",
+          "default": 768
+        },
+        "length": {
+          "node": "76",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 124
+        },
+        "seed": {
+          "node": "78",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "74",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 8
+        },
+        "cfg": {
+          "node": "78",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "transition_step": {
+          "node": "78",
+          "input": "transition_step",
+          "from": "params.transition_step",
+          "transform": "int",
+          "default": 6
+        },
+        "lowres_scale": {
+          "node": "78",
+          "input": "lowres_scale",
+          "from": "params.lowres_scale",
+          "default": 0.6
+        },
+        "rho": {
+          "node": "78",
+          "input": "rho",
+          "from": "params.rho",
+          "default": 0
+        },
+        "w_min": {
+          "node": "78",
+          "input": "w_min",
+          "from": "params.w_min",
+          "default": 0.3
+        },
+        "w_max": {
+          "node": "78",
+          "input": "w_max",
+          "from": "params.w_max",
+          "default": 1
+        },
+        "task_type": {
+          "node": "76",
+          "input": "task_type",
+          "default": "T2VA"
+        },
+        "lora_strength": {
+          "node": "5",
+          "input": "strength_model",
+          "from": "params.lora_strength",
+          "default": 1
+        },
+        "denoise": {
+          "node": "74",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "transition_step",
+          "label": "SelfLift 切换步",
+          "type": "number",
+          "min": 1,
+          "max": 7,
+          "step": 1,
+          "default": 6,
+          "description": "8 步时最大 7"
+        },
+        {
+          "key": "lowres_scale",
+          "label": "SelfLift 低清比例",
+          "type": "number",
+          "min": 0.25,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.6
+        },
+        {
+          "key": "rho",
+          "label": "SelfLift 锚点校正",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0
+        },
+        {
+          "key": "w_min",
+          "label": "SelfLift w_min",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.3
+        },
+        {
+          "key": "w_max",
+          "label": "SelfLift w_max",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 强度",
+          "type": "number",
+          "min": -4,
+          "max": 4,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "label": "H3 文生视频（无VDN）",
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "video-h3-frames-novdn",
+      "name": "video-h3-frames-novdn",
+      "type": "video",
+      "file": "h3-ref2va-drama.json",
+      "description": "MiniMax-H3 first/last-frame video on the original canvas chain (LightX2V 8-step LoRA + SolAttn/Sage + TESpeed + SelfLift + SigmaRefiner, 9 NFE; no VDN). Requires 1–2 images: first, last, or both; task_type switches I2VA/L2VA/FL2VA.",
+      "lora": {
+        "filter": "H3|minimax_h3|TaoMate-H3",
+        "source": "5"
+      },
+      "defaults": {
+        "76.strict_prompt_tags": false
+      },
+      "bindings": {
+        "prompt": {
+          "node": "76",
+          "input": "prompt"
+        },
+        "width": {
+          "node": "76",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap32",
+          "default": 1344
+        },
+        "height": {
+          "node": "76",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap32",
+          "default": 768
+        },
+        "length": {
+          "node": "76",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 124
+        },
+        "seed": {
+          "node": "78",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "74",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 8
+        },
+        "cfg": {
+          "node": "78",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "transition_step": {
+          "node": "78",
+          "input": "transition_step",
+          "from": "params.transition_step",
+          "transform": "int",
+          "default": 6
+        },
+        "lowres_scale": {
+          "node": "78",
+          "input": "lowres_scale",
+          "from": "params.lowres_scale",
+          "default": 0.6
+        },
+        "rho": {
+          "node": "78",
+          "input": "rho",
+          "from": "params.rho",
+          "default": 0
+        },
+        "w_min": {
+          "node": "78",
+          "input": "w_min",
+          "from": "params.w_min",
+          "default": 0.3
+        },
+        "w_max": {
+          "node": "78",
+          "input": "w_max",
+          "from": "params.w_max",
+          "default": 1
+        },
+        "task_type": {
+          "node": "76",
+          "input": "task_type",
+          "from": "params.frameMode",
+          "map": {
+            "first": "I2VA",
+            "last": "L2VA",
+            "both": "FL2VA"
+          },
+          "default": "FL2VA"
+        },
+        "frames": {
+          "node": "76",
+          "input": "first_frame",
+          "from": "image",
+          "frameMode": true,
+          "firstInput": "first_frame",
+          "lastInput": "last_frame",
+          "max": 2
+        },
+        "lora_strength": {
+          "node": "5",
+          "input": "strength_model",
+          "from": "params.lora_strength",
+          "default": 1
+        },
+        "denoise": {
+          "node": "74",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "transition_step",
+          "label": "SelfLift 切换步",
+          "type": "number",
+          "min": 1,
+          "max": 7,
+          "step": 1,
+          "default": 6,
+          "description": "8 步时最大 7"
+        },
+        {
+          "key": "lowres_scale",
+          "label": "SelfLift 低清比例",
+          "type": "number",
+          "min": 0.25,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.6
+        },
+        {
+          "key": "rho",
+          "label": "SelfLift 锚点校正",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0
+        },
+        {
+          "key": "w_min",
+          "label": "SelfLift w_min",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.3
+        },
+        {
+          "key": "w_max",
+          "label": "SelfLift w_max",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 强度",
+          "type": "number",
+          "min": -4,
+          "max": 4,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "label": "H3 首尾帧（无VDN）",
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "video-esrgan_2x",
+      "name": "video-ESRGAN_2x放大",
+      "type": "video",
+      "hidden": true,
+      "description": "",
+      "file": "video-esrgan_2x.json",
+      "bindings": {},
+      "defaults": {},
+      "presets": {},
+      "importedAt": "2026-10-24T11:41:05.053Z",
+      "label": "ESRGAN 2x 放大",
+      "source": {
+        "kind": "comfyui",
+        "name": "ESRGAN_2x放大.json"
+      }
+    },
+    {
+      "id": "video-seedvr2-upscale",
+      "name": "video-seedvr2-upscale",
+      "type": "video",
+      "category": "upscale",
+      "hidden": true,
+      "file": "video-seedvr2-upscale.json",
+      "description": "SeedVR2 3B video upscale; target short edge, H.264, original audio preserved.",
+      "bindings": {
+        "video": {
+          "node": "1",
+          "input": "file",
+          "from": "video",
+          "videoIndex": 0,
+          "required": true
+        },
+        "resolution": {
+          "node": "5",
+          "input": "resolution",
+          "from": "params.resolution",
+          "transform": "int",
+          "default": 1104
+        },
+        "seed": {
+          "node": "5",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "default": 42
+        },
+        "batch_size": {
+          "node": "5",
+          "input": "batch_size",
+          "from": "params.batch_size",
+          "transform": "int",
+          "default": 5
+        },
+        "color_correction": {
+          "node": "5",
+          "input": "color_correction",
+          "from": "params.color_correction",
+          "default": "wavelet"
+        }
+      },
+      "parameters": [
+        {
+          "key": "resolution",
+          "label": "目标短边",
+          "type": "number",
+          "min": 256,
+          "max": 4096,
+          "step": 8,
+          "default": 1104
+        },
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "default": 42
+        },
+        {
+          "key": "batch_size",
+          "label": "批大小（帧）",
+          "type": "number",
+          "min": 1,
+          "max": 13,
+          "step": 4,
+          "default": 5,
+          "description": "SeedVR2 要求 4n+1；越大时间连贯性越好、越吃显存，显存不足时服务端按档位自动下调。"
+        },
+        {
+          "key": "color_correction",
+          "label": "色彩校正",
+          "type": "select",
+          "options": [
+            "lab",
+            "wavelet",
+            "wavelet_adaptive",
+            "hsv",
+            "adain",
+            "none"
+          ],
+          "default": "wavelet",
+          "description": "lab 最忠于原色；wavelet 系列抑制逐帧闪烁；none 关闭。"
+        }
+      ],
+      "label": "SeedVR2 视频超分"
+    },
+    {
+      "id": "image-krea2-aesthetics",
+      "name": "image-krea2-aesthetics",
+      "type": "image",
+      "description": "Krea2 Aesthetics fp8, qwen3vl CLIP + qwen image VAE, two-stage 7+10 step with 1.5x latent upscale. Clean base workflow; LoRAs can be injected via the LoRA card.",
+      "file": "image-krea2-aesthetics.json",
+      "bindings": {
+        "prompt": {
+          "node": "4",
+          "input": "text"
+        },
+        "negative": {
+          "node": "5",
+          "input": "text",
+          "default": "low quality, blurry, deformed, watermark, text, mosaic, low resolution"
+        },
+        "width": {
+          "node": "6",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap16",
+          "default": 1280
+        },
+        "height": {
+          "node": "6",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap16",
+          "default": 784
+        },
+        "batch": {
+          "node": "6",
+          "input": "batch_size",
+          "from": "count",
+          "default": 1
+        },
+        "steps": {
+          "node": "7",
+          "input": "steps",
+          "from": "params.steps",
+          "default": 7,
+          "fallbackFrom": "quality.steps"
+        },
+        "cfg": {
+          "node": "7",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1,
+          "fallbackFrom": "quality.cfg"
+        },
+        "seed1": {
+          "node": "7",
+          "input": "noise_seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "seed2": {
+          "node": "9",
+          "input": "noise_seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "unet": {
+          "node": "1",
+          "input": "unet_name",
+          "from": "params.unet",
+          "default": "SinoXvision_Krea2_Aesthetics_fp8_scale.safetensors"
+        },
+        "sampler_name": {
+          "node": "7",
+          "input": "sampler_name",
+          "from": "params.sampler_name",
+          "default": "euler"
+        },
+        "scheduler": {
+          "node": "7",
+          "input": "scheduler",
+          "from": "params.scheduler",
+          "default": "simple"
+        },
+        "denoise": {
+          "node": "7",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 0
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "采样步数",
+          "type": "number",
+          "min": 1,
+          "max": 150,
+          "step": 1,
+          "default": 7
+        },
+        {
+          "key": "cfg",
+          "label": "CFG 强度",
+          "type": "number",
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "sampler_name",
+          "label": "采样器",
+          "type": "select",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ],
+          "default": "euler"
+        },
+        {
+          "key": "scheduler",
+          "label": "调度器",
+          "type": "select",
+          "options": [
+            "simple",
+            "sgm_uniform",
+            "karras",
+            "exponential",
+            "ddim_uniform",
+            "beta",
+            "normal",
+            "linear_quadratic",
+            "kl_optimal",
+            "beta57"
+          ],
+          "default": "simple"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 0
+        }
+      ],
+      "lora": {
+        "filter": "Krea2|krea2|K2-|3D RPG|3DCG|mj风格|悟空风格|灯光控制"
+      },
+      "importedAt": "2026-10-24T14:58:09.726Z",
+      "source": {
+        "kind": "json"
+      },
+      "baseModels": {
+        "param": "unet",
+        "classType": "UNETLoader",
+        "input": "unet_name",
+        "label": "底模",
+        "filter": "krea2",
+        "prefix": "k2",
+        "aliases": {
+          "Krea2\\【写实·综合】Krea2-Moody-Mix-premium_int8_convrot【10步】.safetensors": "moody",
+          "Krea2\\【写实自然瑕疵】Krea2-SATDirtyrealism_krea2SAT_v5_int8_convrot【8步】.safetensors": "satdirty",
+          "Krea2\\【动漫】Krea2-krea2Anime_v15_int8_convrot【8步】.safetensors": "anime",
+          "Krea2\\【电影感·构图】Krea2-serendipity_v20_int8_convrot【12步】.safetensors": "serendipity",
+          "krea2_turbo_fp8_scaled.safetensors": "turbo"
+        }
+      },
+      "label": "Krea2 Aesthetics",
+      "hidden": true
+    },
+    {
+      "id": "image-seedvr2-upscale",
+      "name": "image-seedvr2-upscale",
+      "label": "SeedVR2 超分",
+      "type": "image",
+      "category": "upscale",
+      "hidden": true,
+      "file": "image-seedvr2-upscale.json",
+      "description": "SeedVR2 3B 图像超分；目标短边可调，输出保持宽高比。",
+      "bindings": {
+        "image": {
+          "node": "10",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "dit_model": {
+          "node": "20",
+          "input": "model",
+          "from": "params.dit_model",
+          "default": "seedvr2_ema_3b_fp8_e4m3fn.safetensors"
+        },
+        "blocks_to_swap": {
+          "node": "20",
+          "input": "blocks_to_swap",
+          "from": "params.blocks_to_swap",
+          "default": 0
+        },
+        "resolution": {
+          "node": "30",
+          "input": "resolution",
+          "from": "params.resolution",
+          "default": 1440
+        },
+        "seed": {
+          "node": "30",
+          "input": "seed",
+          "from": "params.seed",
+          "default": 42
+        },
+        "color_correction": {
+          "node": "30",
+          "input": "color_correction",
+          "from": "params.color_correction",
+          "default": "lab"
+        }
+      },
+      "parameters": [
+        {
+          "key": "dit_model",
+          "label": "SeedVR2 模型",
+          "type": "select",
+          "optionsFrom": "SeedVR2LoadDiTModel.model",
+          "default": "seedvr2_ema_3b_fp8_e4m3fn.safetensors",
+          "description": "本机已装 3B（7B 需另下 8GB，8G 显存也不建议）"
+        },
+        {
+          "key": "resolution",
+          "label": "目标短边",
+          "type": "number",
+          "min": 512,
+          "max": 4096,
+          "step": 2,
+          "default": 1440
+        },
+        {
+          "key": "blocks_to_swap",
+          "label": "Block Swap",
+          "type": "number",
+          "min": 0,
+          "max": 36,
+          "step": 1,
+          "default": 0,
+          "description": "显存不足时增大"
+        },
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 0,
+          "max": 4294967295,
+          "step": 1,
+          "default": 42
+        },
+        {
+          "key": "color_correction",
+          "label": "色彩校正",
+          "type": "select",
+          "default": "lab",
+          "options": [
+            "lab",
+            "wavelet",
+            "wavelet_adaptive",
+            "hsv",
+            "adain",
+            "none"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "image-esrgan-upscale",
+      "name": "image-esrgan-upscale",
+      "label": "ESRGAN 快速放大",
+      "type": "image",
+      "category": "upscale",
+      "hidden": true,
+      "file": "image-esrgan-upscale.json",
+      "description": "4x 放大模型快速放大；按目标像素输出。",
+      "bindings": {
+        "image": {
+          "node": "1",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "upscale_model": {
+          "node": "2",
+          "input": "model_name",
+          "from": "params.upscale_model",
+          "default": "4x-UltraSharp.pth"
+        }
+      },
+      "parameters": [
+        {
+          "key": "upscale_model",
+          "label": "放大模型",
+          "type": "select",
+          "optionsFrom": "UpscaleModelLoader.model_name",
+          "default": "4x-UltraSharp.pth",
+          "description": "4x 输出尺寸较大，按目标像素自动缩放。"
+        }
+      ]
+    },
+    {
+      "id": "image-moss-sft-8step",
+      "name": "image-moss-sft-8step",
+      "label": "MOSS-Image 极速 8步",
+      "type": "image",
+      "description": "MOSS-Image SFT bf16 + Qwen3.5 9B + FLUX.2 VAE；内置 8-step DMD LoRA，默认 8 步 / cfg1 / euler simple，极速出图。",
+      "file": "image-moss-sft-8step.json",
+      "bindings": {
+        "prompt": {
+          "node": "4",
+          "input": "text"
+        },
+        "negative": {
+          "node": "5",
+          "input": "text",
+          "default": "worst quality, bad anatomy, watermark, jpeg artifact"
+        },
+        "width": {
+          "node": "7",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap16",
+          "default": 1024
+        },
+        "height": {
+          "node": "7",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap16",
+          "default": 1024
+        },
+        "batch": {
+          "node": "7",
+          "input": "batch_size",
+          "from": "count",
+          "default": 1
+        },
+        "seed": {
+          "node": "8",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "8",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 8
+        },
+        "cfg": {
+          "node": "8",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "sampler": {
+          "node": "8",
+          "input": "sampler_name",
+          "from": "params.sampler",
+          "default": "euler"
+        },
+        "scheduler": {
+          "node": "8",
+          "input": "scheduler",
+          "from": "params.scheduler",
+          "default": "simple"
+        },
+        "lora_strength": {
+          "node": "6",
+          "input": "strength_model",
+          "from": "params.lora_strength",
+          "default": 1
+        },
+        "denoise": {
+          "node": "8",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 60,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "sampler",
+          "label": "采样器",
+          "type": "select",
+          "default": "euler",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "dpmpp_2m",
+            "dpmpp_2m_sde",
+            "res_multistep"
+          ]
+        },
+        {
+          "key": "scheduler",
+          "label": "调度器",
+          "type": "select",
+          "default": "simple",
+          "options": [
+            "simple",
+            "normal",
+            "beta",
+            "karras",
+            "exponential"
+          ]
+        },
+        {
+          "key": "lora_strength",
+          "label": "8步 LoRA 强度",
+          "type": "number",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "sampler_name",
+          "label": "采样器",
+          "type": "select",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ],
+          "default": "euler"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "lora": {
+        "filter": "Moss_image|MOSS|moss",
+        "source": "6"
+      },
+      "importedAt": "2026-10-24T17:47:25.566Z",
+      "source": {
+        "kind": "json"
+      },
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "image-krea2-four-view",
+      "name": "image-krea2-four-view",
+      "label": "Krea2 角色四视图",
+      "type": "image",
+      "description": "Krea2 Turbo + 角色四视图 LoRA，把单角度角色图整理成面部特写、正面、侧面、背面四视图角色设定表。",
+      "file": "image-krea2-four-view.json",
+      "hidden": true,
+      "bindings": {
+        "prompt": {
+          "node": "24",
+          "input": "prompt",
+          "default": "Convert the character in the image to a Character Sheet showing a face close-up, front full body, side full body and back full body views"
+        },
+        "image": {
+          "node": "17",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "seed": {
+          "node": "14",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "14",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 10
+        },
+        "cfg": {
+          "node": "14",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "unet": {
+          "node": "25",
+          "input": "unet_name",
+          "from": "params.unet",
+          "default": "krea2_turbo_fp8_scaled.safetensors"
+        },
+        "lora": {
+          "node": "16",
+          "input": "lora_name",
+          "from": "params.lora",
+          "default": "Krea2-功能-角色四视图.safetensors"
+        },
+        "sampler_name": {
+          "node": "14",
+          "input": "sampler_name",
+          "from": "params.sampler_name",
+          "default": "euler"
+        },
+        "scheduler": {
+          "node": "14",
+          "input": "scheduler",
+          "from": "params.scheduler",
+          "default": "simple"
+        },
+        "denoise": {
+          "node": "14",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        },
+        "lora_strength": {
+          "node": "16",
+          "input": "strength_model",
+          "from": "params.lora_strength",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 10
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 0.5,
+          "default": 1
+        },
+        {
+          "key": "sampler_name",
+          "label": "采样器",
+          "type": "select",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ],
+          "default": "euler"
+        },
+        {
+          "key": "scheduler",
+          "label": "调度器",
+          "type": "select",
+          "options": [
+            "simple",
+            "sgm_uniform",
+            "karras",
+            "exponential",
+            "ddim_uniform",
+            "beta",
+            "normal",
+            "linear_quadratic",
+            "kl_optimal",
+            "beta57"
+          ],
+          "default": "simple"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 强度",
+          "type": "number",
+          "min": -4,
+          "max": 4,
+          "step": 0.05,
+          "default": 1
+        }
+      ]
+    },
+    {
+      "id": "video-h3-character-swap",
+      "name": "video-h3-character-swap",
+      "type": "video",
+      "file": "h3-character-swap-vdn.json",
+      "description": "MiniMax-H3 Ref2VA + Character Swap 1.5 LoRA on the local VDN 8-step backend. Source video length drives output duration; character image + prompt required. SAM 3.1 mask refinement follows separately.",
+      "lora": {
+        "filter": "H3|minimax_h3|TaoMate-H3",
+        "source": "5"
+      },
+      "defaults": {
+        "76.strict_prompt_tags": false
+      },
+      "bindings": {
+        "prompt": {
+          "node": "76",
+          "input": "prompt"
+        },
+        "width": {
+          "node": "76",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap32",
+          "default": 1344
+        },
+        "height": {
+          "node": "76",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap32",
+          "default": 768
+        },
+        "seed": {
+          "node": "78",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "74",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 8
+        },
+        "cfg": {
+          "node": "78",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "transition_step": {
+          "node": "78",
+          "input": "transition_step",
+          "from": "params.transition_step",
+          "transform": "int",
+          "default": 6
+        },
+        "lowres_scale": {
+          "node": "78",
+          "input": "lowres_scale",
+          "from": "params.lowres_scale",
+          "default": 0.6
+        },
+        "rho": {
+          "node": "78",
+          "input": "rho",
+          "from": "params.rho",
+          "default": 0
+        },
+        "w_min": {
+          "node": "78",
+          "input": "w_min",
+          "from": "params.w_min",
+          "default": 0.3
+        },
+        "w_max": {
+          "node": "78",
+          "input": "w_max",
+          "from": "params.w_max",
+          "default": 1
+        },
+        "refs": {
+          "node": "76",
+          "input": "ref_images",
+          "from": "image",
+          "array": true,
+          "inputPrefix": "ref_images.ref_image_",
+          "min": 1,
+          "max": 6
+        },
+        "videos": {
+          "node": "76",
+          "input": "ref_videos",
+          "from": "video",
+          "array": true,
+          "inputPrefix": "ref_videos.ref_video_",
+          "min": 1,
+          "max": 1,
+          "loadType": "video",
+          "sourceLengthInput": "length",
+          "loader": "native"
+        },
+        "audios": {
+          "node": "76",
+          "input": "ref_audios",
+          "from": "audio",
+          "array": true,
+          "inputPrefix": "ref_audios.ref_audio_",
+          "min": 0,
+          "max": 2,
+          "loadType": "audio"
+        },
+        "denoise": {
+          "node": "74",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        },
+        "lora_strength": {
+          "node": "120",
+          "input": "strength_model",
+          "from": "params.lora_strength",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "transition_step",
+          "label": "SelfLift 切换步",
+          "type": "number",
+          "min": 1,
+          "max": 7,
+          "step": 1,
+          "default": 6,
+          "description": "8 步时最大 7"
+        },
+        {
+          "key": "lowres_scale",
+          "label": "SelfLift 低清比例",
+          "type": "number",
+          "min": 0.25,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.6
+        },
+        {
+          "key": "rho",
+          "label": "SelfLift 锚点校正",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0
+        },
+        {
+          "key": "w_min",
+          "label": "SelfLift w_min",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.3
+        },
+        {
+          "key": "w_max",
+          "label": "SelfLift w_max",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 强度",
+          "type": "number",
+          "min": -4,
+          "max": 4,
+          "step": 0.05,
+          "default": 1
+        }
+      ],
+      "label": "H3 角色替换（Character Swap 1.5）",
+      "minMedia": 1,
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "image-moss-sft-int8-8step",
+      "name": "image-moss-sft-int8-8step",
+      "label": "MOSS-Image 低显存 int8 8步",
+      "type": "image",
+      "description": "MOSS-Image SFT int8 convrot + Qwen3.5 INT8 文本编码器 + 全量 FLUX.2 VAE + 8步 LoRA；低显存变体。",
+      "file": "image-moss-sft-int8-8step.json",
+      "bindings": {
+        "prompt": {
+          "node": "4",
+          "input": "text"
+        },
+        "negative": {
+          "node": "5",
+          "input": "text",
+          "default": "worst quality, bad anatomy, watermark, jpeg artifact"
+        },
+        "width": {
+          "node": "7",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap16",
+          "default": 1024
+        },
+        "height": {
+          "node": "7",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap16",
+          "default": 1024
+        },
+        "batch": {
+          "node": "7",
+          "input": "batch_size",
+          "from": "count",
+          "default": 1
+        },
+        "seed": {
+          "node": "8",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "8",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 8
+        },
+        "cfg": {
+          "node": "8",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "sampler": {
+          "node": "8",
+          "input": "sampler_name",
+          "from": "params.sampler",
+          "default": "euler"
+        },
+        "scheduler": {
+          "node": "8",
+          "input": "scheduler",
+          "from": "params.scheduler",
+          "default": "simple"
+        },
+        "lora_strength": {
+          "node": "6",
+          "input": "strength_model",
+          "from": "params.lora_strength",
+          "default": 1
+        },
+        "denoise": {
+          "node": "8",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 60,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "sampler",
+          "label": "采样器",
+          "type": "select",
+          "default": "euler",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "dpmpp_2m",
+            "dpmpp_2m_sde",
+            "res_multistep"
+          ]
+        },
+        {
+          "key": "scheduler",
+          "label": "调度器",
+          "type": "select",
+          "default": "simple",
+          "options": [
+            "simple",
+            "normal",
+            "beta",
+            "karras",
+            "exponential"
+          ]
+        },
+        {
+          "key": "lora_strength",
+          "label": "8步 LoRA 强度",
+          "type": "number",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "sampler_name",
+          "label": "采样器",
+          "type": "select",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ],
+          "default": "euler"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "lora": {
+        "filter": "Moss_image|MOSS|moss",
+        "source": "6"
+      },
+      "importedAt": "2026-10-26T14:43:20.377Z",
+      "source": {
+        "kind": "json"
+      },
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "image-krea2-turbo",
+      "name": "image-krea2-turbo",
+      "label": "Krea2 Turbo",
+      "type": "image",
+      "file": "image-krea2-turbo.json",
+      "description": "Krea 2 Turbo FP8 文生图，Qwen3-VL 4B 文本编码器 + Qwen Image VAE；8 步蒸馏，CFG 1。",
+      "lora": {
+        "filter": "Krea2|krea2|K2-"
+      },
+      "bindings": {
+        "prompt": {
+          "node": "4",
+          "input": "text"
+        },
+        "negative": {
+          "node": "5",
+          "input": "text",
+          "default": "low quality, blurry, deformed, watermark, text, mosaic, low resolution"
+        },
+        "width": {
+          "node": "6",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap16",
+          "default": 1024
+        },
+        "height": {
+          "node": "6",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap16",
+          "default": 1024
+        },
+        "batch": {
+          "node": "6",
+          "input": "batch_size",
+          "from": "count",
+          "default": 1
+        },
+        "seed": {
+          "node": "7",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "7",
+          "input": "steps",
+          "from": "params.steps",
+          "default": 8,
+          "fallbackFrom": "quality.steps"
+        },
+        "cfg": {
+          "node": "7",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1,
+          "fallbackFrom": "quality.cfg"
+        },
+        "sampler": {
+          "node": "7",
+          "input": "sampler_name",
+          "from": "params.sampler",
+          "default": "euler"
+        },
+        "scheduler": {
+          "node": "7",
+          "input": "scheduler",
+          "from": "params.scheduler",
+          "default": "simple"
+        },
+        "unet": {
+          "node": "1",
+          "input": "unet_name",
+          "from": "params.unet",
+          "default": "krea2_turbo_fp8_scaled.safetensors"
+        },
+        "denoise": {
+          "node": "7",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "sampler",
+          "label": "采样器",
+          "type": "select",
+          "default": "euler",
+          "options": [
+            "euler",
+            "euler_ancestral",
+            "dpmpp_2m",
+            "dpmpp_2m_sde",
+            "res_multistep"
+          ]
+        },
+        {
+          "key": "scheduler",
+          "label": "调度器",
+          "type": "select",
+          "default": "simple",
+          "options": [
+            "simple",
+            "normal",
+            "beta",
+            "karras",
+            "exponential"
+          ]
+        },
+        {
+          "key": "steps",
+          "label": "采样步数",
+          "type": "number",
+          "min": 1,
+          "max": 150,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG 强度",
+          "type": "number",
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "sampler_name",
+          "label": "采样器",
+          "type": "select",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ],
+          "default": "euler"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "presets": {
+        "quality": {
+          "low": {
+            "steps": 6
+          },
+          "medium": {
+            "steps": 8
+          },
+          "high": {
+            "steps": 10
+          },
+          "xhigh": {
+            "steps": 12
+          },
+          "max": {
+            "steps": 16
+          }
+        }
+      },
+      "baseModels": {
+        "param": "unet",
+        "classType": "UNETLoader",
+        "input": "unet_name",
+        "label": "底模",
+        "filter": "krea2",
+        "prefix": "k2t",
+        "aliases": {
+          "krea2_turbo_fp8_scaled.safetensors": "turbo",
+          "krea2_turbo_int8_convrot.safetensors": "int8",
+          "krea2_raw_fp8_scaled.safetensors": "raw",
+          "SinoXvision_Krea2_Aesthetics_fp8_scale.safetensors": "aesthetics"
+        }
+      },
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "image-idol-3d",
+      "name": "image-idol-3d",
+      "label": "Idol 图生 3D",
+      "type": "image",
+      "description": "Idol（speridlabs，Apache-2.0 权重）单图生成 3D 高斯泼溅；输出 .ply + 输入视角预览。插件 ComfyUI-Idol 只补取景/相机/精度三个节点，其余为 ComfyUI 原生 TripoSplat 链。",
+      "file": "image-idol-3d.json",
+      "hidden": true,
+      "bindings": {
+        "image": {
+          "node": "1",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "seed": {
+          "node": "10",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "decodeSeed": {
+          "node": "12",
+          "input": "seed",
+          "from": "usedSeed",
+          "transform": "int",
+          "default": 42
+        },
+        "steps": {
+          "node": "10",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 50
+        },
+        "cfg": {
+          "node": "10",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 4
+        },
+        "mode": {
+          "node": "4",
+          "input": "mode",
+          "from": "params.idolMode",
+          "default": "synthetic"
+        },
+        "cameraMode": {
+          "node": "15",
+          "input": "mode",
+          "from": "params.idolMode",
+          "default": "synthetic"
+        },
+        "numGaussians": {
+          "node": "12",
+          "input": "num_gaussians",
+          "from": "params.numGaussians",
+          "transform": "int",
+          "default": 262144
+        },
+        "unet": {
+          "node": "8",
+          "input": "unet_name",
+          "from": "params.unet",
+          "default": "idol_fp16.safetensors"
+        },
+        "vae": {
+          "node": "11",
+          "input": "vae_name",
+          "from": "params.idolVae",
+          "default": "idol_vae_decoder_fp16.safetensors"
+        },
+        "clipVision": {
+          "node": "5",
+          "input": "clip_name",
+          "from": "params.idolClipVision",
+          "default": "dino_v3_vit_h.safetensors"
+        },
+        "sampler_name": {
+          "node": "10",
+          "input": "sampler_name",
+          "from": "params.sampler_name",
+          "default": "euler"
+        },
+        "scheduler": {
+          "node": "10",
+          "input": "scheduler",
+          "from": "params.scheduler",
+          "default": "simple"
+        },
+        "denoise": {
+          "node": "10",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "steps",
+          "label": "采样步数",
+          "type": "number",
+          "min": 1,
+          "max": 150,
+          "step": 1,
+          "default": 50
+        },
+        {
+          "key": "cfg",
+          "label": "CFG 强度",
+          "type": "number",
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "default": 4
+        },
+        {
+          "key": "sampler_name",
+          "label": "采样器",
+          "type": "select",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ],
+          "default": "euler"
+        },
+        {
+          "key": "scheduler",
+          "label": "调度器",
+          "type": "select",
+          "options": [
+            "simple",
+            "sgm_uniform",
+            "karras",
+            "exponential",
+            "ddim_uniform",
+            "beta",
+            "normal",
+            "linear_quadratic",
+            "kl_optimal",
+            "beta57"
+          ],
+          "default": "simple"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "lora": null
+    },
+    {
+      "id": "image-moge-scene",
+      "name": "image-moge-scene",
+      "label": "MoGe 场景建3D",
+      "type": "image",
+      "description": "MoGe-2 单图场景重建：深度/点图 → 带纹理网格 GLB。只重建照片可见面，不生成未拍到的背面；适合室内/街景，不适合单个商品。",
+      "file": "image-moge-scene.json",
+      "hidden": true,
+      "bindings": {
+        "image": {
+          "node": "1",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "resolution": {
+          "node": "3",
+          "input": "resolution_level",
+          "from": "params.mogeResolution",
+          "transform": "int",
+          "default": 6
+        },
+        "decimation": {
+          "node": "6",
+          "input": "decimation",
+          "from": "params.mogeDecimation",
+          "transform": "int",
+          "default": 2
+        },
+        "fov": {
+          "node": "3",
+          "input": "fov_x_degrees",
+          "from": "params.mogeFov",
+          "default": 0
+        },
+        "mask": {
+          "node": "3",
+          "input": "apply_mask",
+          "from": "params.mogeMask",
+          "transform": "boolean",
+          "default": true
+        },
+        "texture": {
+          "node": "6",
+          "input": "texture",
+          "from": "params.mogeTexture",
+          "transform": "boolean",
+          "default": true
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [],
+      "lora": null
+    },
+    {
+      "id": "video-ref2va-local",
+      "name": "video-ref2va-local",
+      "label": "H3 参考生视频 · 本机",
+      "type": "video",
+      "file": "h3-local-ref2va.json",
+      "description": "MiniMax-H3 参考图生视频，本机 convrot int8 + 4 步 turbo LoRA，不依赖 TensorRT / VDN。支持 0-8 张参考图。实测 1056x608 10 秒耗时约 7.5 分钟（4060 Ti 8GB）。",
+      "minMedia": 0,
+      "bindings": {
+        "prompt": {
+          "node": "290",
+          "input": "prompt_en"
+        },
+        "width": {
+          "node": "290",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap32",
+          "default": 1056
+        },
+        "height": {
+          "node": "290",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap32",
+          "default": 608
+        },
+        "length": {
+          "node": "290",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 124
+        },
+        "seed": {
+          "node": "172",
+          "input": "noise_seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "175",
+          "input": "steps",
+          "from": "params.steps",
+          "transform": "int",
+          "default": 4
+        },
+        "reference_images": {
+          "node": "290",
+          "input": "ref_images.ref_image_0",
+          "from": "image",
+          "array": true,
+          "inputPrefix": "ref_images.ref_image_",
+          "max": 9,
+          "min": 0
+        },
+        "denoise": {
+          "node": "175",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        },
+        "lora_strength": {
+          "node": "182",
+          "input": "strength_model",
+          "from": "params.lora_strength",
+          "default": 1
+        },
+        "reference_audios": {
+          "node": "290",
+          "input": "ref_audios.ref_audio_0",
+          "from": "audio",
+          "array": true,
+          "inputPrefix": "ref_audios.ref_audio_",
+          "max": 3,
+          "min": 0
+        },
+        "promptZh": {
+          "node": "290",
+          "input": "prompt_zh",
+          "from": "prompt"
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 4,
+          "description": "该 LoRA 为 4 步蒸馏模型，建议保持 4"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 强度",
+          "type": "number",
+          "min": -4,
+          "max": 4,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "audioTrack",
+          "label": "音频用途",
+          "type": "select",
+          "options": [
+            "reference",
+            "replace",
+            "generated"
+          ],
+          "default": "reference"
+        }
+      ],
+      "hidden": true,
+      "_disabledReason": "2026-11-16: 用户口径：视频只保留首尾帧衔接·带音频（我的），隐藏旧本机参考生视频入口；原文件未删除。"
+    },
+    {
+      "id": "video",
+      "name": "全能参考工作流",
+      "type": "video",
+      "description": "全能参考：最多 9 张参考图、3 段参考音频，支持本工作流内镜头 latent 衔接与音轨绑定。",
+      "file": "video.json",
+      "bindings": {
+        "seed": {
+          "node": "172",
+          "input": "noise_seed",
+          "random": true
+        },
+        "steps": {
+          "node": "175",
+          "input": "steps",
+          "from": "params.steps",
+          "default": 4,
+          "fallbackFrom": "quality.steps"
+        },
+        "width": {
+          "node": "290",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap32"
+        },
+        "height": {
+          "node": "290",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap32"
+        },
+        "length": {
+          "node": "290",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24
+        },
+        "fps": {
+          "node": "501",
+          "input": "fps",
+          "default": 24
+        },
+        "denoise": {
+          "node": "175",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        },
+        "lora_strength": {
+          "node": "182",
+          "input": "strength_model",
+          "from": "params.lora_strength",
+          "default": 1
+        },
+        "reference_images": {
+          "node": "290",
+          "input": "ref_images.ref_image_0",
+          "from": "image",
+          "array": true,
+          "inputPrefix": "ref_images.ref_image_",
+          "max": 9,
+          "min": 0
+        },
+        "reference_audios": {
+          "node": "290",
+          "input": "ref_audios.ref_audio_0",
+          "from": "audio",
+          "array": true,
+          "inputPrefix": "ref_audios.ref_audio_",
+          "max": 3,
+          "min": 0
+        },
+        "prompt": {
+          "node": "290",
+          "input": "prompt_en",
+          "from": "prompt"
+        },
+        "promptZh": {
+          "node": "290",
+          "input": "prompt_zh",
+          "from": "prompt"
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "503.latent_path",
+          "label": "读取路径",
+          "section": "镜头衔接",
+          "group": "#503 Load Latent · 读取上一镜",
+          "type": "text",
+          "default": "h3_context",
+          "description": "#503 H3 Motion Context Load Latent.latent_path：从这个目录读取上一镜留下的 latent。"
+        },
+        {
+          "key": "503.clip_index",
+          "label": "衔接片段号",
+          "section": "镜头衔接",
+          "group": "#503 Load Latent · 读取上一镜",
+          "type": "number",
+          "min": 0,
+          "max": 999,
+          "step": 1,
+          "default": 0,
+          "description": "#503 Load Latent.clip_index：读取第几号片段。要与上一镜的「本镜保存号」一致才能接上。"
+        },
+        {
+          "key": "502.filename_prefix",
+          "label": "保存路径前缀",
+          "section": "镜头衔接",
+          "group": "#502 Save Latent · 保存本镜",
+          "type": "text",
+          "default": "h3_context/clip",
+          "description": "#502 H3 Motion Context Save Latent.filename_prefix：本镜末尾 latent 写到这个路径前缀下。"
+        },
+        {
+          "key": "502.clip_index",
+          "label": "本镜保存号",
+          "section": "镜头衔接",
+          "group": "#502 Save Latent · 保存本镜",
+          "type": "number",
+          "min": 0,
+          "max": 999,
+          "step": 1,
+          "default": 1,
+          "description": "#502 Save Latent.clip_index：本镜保存到第几号。下一镜把「衔接片段号」填成这个值即可衔接。"
+        },
+        {
+          "key": "steps",
+          "label": "采样步数",
+          "type": "number",
+          "min": 1,
+          "max": 150,
+          "step": 1,
+          "default": 4
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 强度",
+          "type": "number",
+          "min": -4,
+          "max": 4,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "audioTrack",
+          "label": "音频用途",
+          "type": "select",
+          "options": [
+            "reference",
+            "replace",
+            "generated"
+          ],
+          "default": "reference"
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-13T20:57:57.463Z",
+      "source": {
+        "kind": "path",
+        "path": "E:\\MiniMaxH3\\ComfyUI\\user\\default\\workflows\\视频 首尾帧衔接带音频.json"
+      },
+      "label": "全能参考工作流",
+      "audioTrack": {
+        "node": "299",
+        "input": "audio"
+      }
+    },
+    {
+      "id": "image-fs-2053a782",
+      "name": "image-fs-2053a782",
+      "type": "image",
+      "description": "由工作流「MOSS 文生图」加入卡片选项",
+      "file": "image-fs-2053a782.json",
+      "bindings": {
+        "negative": {
+          "node": "74",
+          "input": "text",
+          "default": ""
+        },
+        "width": {
+          "node": "73",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap16",
+          "default": 832
+        },
+        "height": {
+          "node": "73",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap16",
+          "default": 1216
+        },
+        "batch": {
+          "node": "73",
+          "input": "batch_size",
+          "from": "count",
+          "default": 1
+        },
+        "seed": {
+          "node": "69",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "69",
+          "input": "steps",
+          "from": "params.steps",
+          "default": 25,
+          "fallbackFrom": "quality.steps"
+        },
+        "cfg": {
+          "node": "69",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 2.5,
+          "fallbackFrom": "quality.cfg"
+        },
+        "prompt": {
+          "node": "63",
+          "input": "value"
+        },
+        "sampler_name": {
+          "node": "69",
+          "input": "sampler_name",
+          "from": "params.sampler_name",
+          "default": "er_sde"
+        },
+        "scheduler": {
+          "node": "69",
+          "input": "scheduler",
+          "from": "params.scheduler",
+          "default": "simple"
+        },
+        "denoise": {
+          "node": "69",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "采样步数",
+          "type": "number",
+          "min": 1,
+          "max": 150,
+          "step": 1,
+          "default": 25
+        },
+        {
+          "key": "cfg",
+          "label": "CFG 强度",
+          "type": "number",
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "default": 2.5
+        },
+        {
+          "key": "sampler_name",
+          "label": "采样器",
+          "type": "select",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ],
+          "default": "er_sde"
+        },
+        {
+          "key": "scheduler",
+          "label": "调度器",
+          "type": "select",
+          "options": [
+            "simple",
+            "sgm_uniform",
+            "karras",
+            "exponential",
+            "ddim_uniform",
+            "beta",
+            "normal",
+            "linear_quadratic",
+            "kl_optimal",
+            "beta57"
+          ],
+          "default": "simple"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-13T20:59:31.959Z",
+      "source": {
+        "kind": "json"
+      },
+      "label": "MOSS 文生图"
+    },
+    {
+      "id": "image-fs-8f7b6846",
+      "name": "image-fs-8f7b6846",
+      "type": "image",
+      "description": "由工作流「文生图工作流」加入卡片选项",
+      "file": "image-fs-8f7b6846.json",
+      "bindings": {
+        "prompt": {
+          "node": "89",
+          "input": "text"
+        },
+        "width": {
+          "node": "90",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap16",
+          "default": 1920
+        },
+        "height": {
+          "node": "90",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap16",
+          "default": 1088
+        },
+        "batch": {
+          "node": "90",
+          "input": "batch_size",
+          "from": "count",
+          "default": 1
+        },
+        "seed": {
+          "node": "92",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "92",
+          "input": "steps",
+          "from": "params.steps",
+          "default": 8,
+          "fallbackFrom": "quality.steps"
+        },
+        "cfg": {
+          "node": "92",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1,
+          "fallbackFrom": "quality.cfg"
+        },
+        "shift": {
+          "node": "91",
+          "input": "shift",
+          "from": "params.shift",
+          "default": 3
+        },
+        "sampler_name": {
+          "node": "92",
+          "input": "sampler_name",
+          "from": "params.sampler_name",
+          "default": "res_multistep"
+        },
+        "scheduler": {
+          "node": "92",
+          "input": "scheduler",
+          "from": "params.scheduler",
+          "default": "simple"
+        },
+        "denoise": {
+          "node": "92",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        },
+        "negative": {
+          "node": "93",
+          "input": "text",
+          "default": ""
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "shift",
+          "type": "number",
+          "min": 0,
+          "max": 20,
+          "step": 0.1,
+          "default": 3
+        },
+        {
+          "key": "steps",
+          "label": "采样步数",
+          "type": "number",
+          "min": 1,
+          "max": 150,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG 强度",
+          "type": "number",
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "sampler_name",
+          "label": "采样器",
+          "type": "select",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ],
+          "default": "res_multistep"
+        },
+        {
+          "key": "scheduler",
+          "label": "调度器",
+          "type": "select",
+          "options": [
+            "simple",
+            "sgm_uniform",
+            "karras",
+            "exponential",
+            "ddim_uniform",
+            "beta",
+            "normal",
+            "linear_quadratic",
+            "kl_optimal",
+            "beta57"
+          ],
+          "default": "simple"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-13T20:59:36.616Z",
+      "source": {
+        "kind": "json"
+      },
+      "label": "文生图（横竖两版取一）"
+    },
+    {
+      "id": "image-fs-3c6e443d",
+      "name": "image-fs-3c6e443d",
+      "type": "image",
+      "description": "由工作流「图生图工作流」加入卡片选项",
+      "file": "image-fs-3c6e443d.json",
+      "bindings": {
+        "width": {
+          "node": "17",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap16",
+          "default": 1024
+        },
+        "height": {
+          "node": "17",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap16",
+          "default": 1024
+        },
+        "batch": {
+          "node": "17",
+          "input": "batch_size",
+          "from": "count",
+          "default": 1
+        },
+        "seed": {
+          "node": "14",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "14",
+          "input": "steps",
+          "from": "params.steps",
+          "default": 8,
+          "fallbackFrom": "quality.steps"
+        },
+        "cfg": {
+          "node": "14",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1,
+          "fallbackFrom": "quality.cfg"
+        },
+        "denoise": {
+          "node": "14",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        },
+        "image": {
+          "node": "13",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "prompt": {
+          "node": "11",
+          "input": "prompt"
+        },
+        "lora_strength": {
+          "node": "4",
+          "input": "strength_model",
+          "from": "params.lora_strength",
+          "default": 1
+        },
+        "sampler_name": {
+          "node": "14",
+          "input": "sampler_name",
+          "from": "params.sampler_name",
+          "default": "euler"
+        },
+        "scheduler": {
+          "node": "14",
+          "input": "scheduler",
+          "from": "params.scheduler",
+          "default": "simple"
+        },
+        "negative": {
+          "node": "26",
+          "input": "text",
+          "default": ""
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 强度",
+          "type": "number",
+          "min": -4,
+          "max": 4,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "key": "steps",
+          "label": "采样步数",
+          "type": "number",
+          "min": 1,
+          "max": 150,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG 强度",
+          "type": "number",
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "default": 1
+        },
+        {
+          "key": "sampler_name",
+          "label": "采样器",
+          "type": "select",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ],
+          "default": "euler"
+        },
+        {
+          "key": "scheduler",
+          "label": "调度器",
+          "type": "select",
+          "options": [
+            "simple",
+            "sgm_uniform",
+            "karras",
+            "exponential",
+            "ddim_uniform",
+            "beta",
+            "normal",
+            "linear_quadratic",
+            "kl_optimal",
+            "beta57"
+          ],
+          "default": "simple"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-13T20:59:37.193Z",
+      "source": {
+        "kind": "json"
+      },
+      "label": "图生图 Qwen-Edit"
+    },
+    {
+      "id": "image-fs-7a8bc98b",
+      "name": "image-fs-7a8bc98b",
+      "type": "image",
+      "description": "由工作流「角色卡_QwenImage21_本地版」加入卡片选项",
+      "file": "image-fs-7a8bc98b.json",
+      "bindings": {
+        "batch": {
+          "node": "6",
+          "input": "batch_size",
+          "from": "count",
+          "default": 1
+        },
+        "seed": {
+          "node": "7",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "7",
+          "input": "steps",
+          "from": "params.steps",
+          "default": 20,
+          "fallbackFrom": "quality.steps"
+        },
+        "cfg": {
+          "node": "7",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 4,
+          "fallbackFrom": "quality.cfg"
+        },
+        "prompt": {
+          "node": "1",
+          "input": "card_state"
+        },
+        "width": {
+          "node": "1",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap16",
+          "default": 1920
+        },
+        "height": {
+          "node": "1",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap16",
+          "default": 1200
+        },
+        "encode_resolution": {
+          "node": "5",
+          "input": "resolution",
+          "from": "params.encode_resolution",
+          "default": 1024,
+          "transform": "int"
+        },
+        "sampler_name": {
+          "node": "7",
+          "input": "sampler_name",
+          "from": "params.sampler_name",
+          "default": "euler"
+        },
+        "scheduler": {
+          "node": "7",
+          "input": "scheduler",
+          "from": "params.scheduler",
+          "default": "simple"
+        },
+        "denoise": {
+          "node": "7",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        },
+        "negative": {
+          "node": "11",
+          "input": "text",
+          "default": ""
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "encode_resolution",
+          "type": "number",
+          "min": 256,
+          "max": 2048,
+          "step": 64,
+          "default": 1024
+        },
+        {
+          "key": "steps",
+          "label": "采样步数",
+          "type": "number",
+          "min": 1,
+          "max": 150,
+          "step": 1,
+          "default": 20
+        },
+        {
+          "key": "cfg",
+          "label": "CFG 强度",
+          "type": "number",
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "default": 4
+        },
+        {
+          "key": "sampler_name",
+          "label": "采样器",
+          "type": "select",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ],
+          "default": "euler"
+        },
+        {
+          "key": "scheduler",
+          "label": "调度器",
+          "type": "select",
+          "options": [
+            "simple",
+            "sgm_uniform",
+            "karras",
+            "exponential",
+            "ddim_uniform",
+            "beta",
+            "normal",
+            "linear_quadratic",
+            "kl_optimal",
+            "beta57"
+          ],
+          "default": "simple"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-13T20:59:37.754Z",
+      "source": {
+        "kind": "json"
+      },
+      "label": "角色卡 QwenImage2.1"
+    },
+    {
+      "id": "image-qwen21-angle",
+      "name": "image-qwen21-angle",
+      "label": "Qwen-Edit 多角度（本地）",
+      "type": "image",
+      "hidden": true,
+      "file": "image-qwen-multiangle.json",
+      "description": "Qwen-Image-Edit 2509 + Multiple-angles LoRA + 机位节点；本地转视角：水平 0-360、垂直 -30~60、镜头距离。",
+      "bindings": {
+        "prompt": {
+          "node": "33",
+          "input": "value"
+        },
+        "image": {
+          "node": "13",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "negative": {
+          "node": "26",
+          "input": "text",
+          "default": ""
+        },
+        "horizontal": {
+          "node": "31",
+          "input": "horizontal_angle",
+          "from": "params.horizontalAngle",
+          "transform": "int",
+          "default": 0
+        },
+        "vertical": {
+          "node": "31",
+          "input": "vertical_angle",
+          "from": "params.pitchAngle",
+          "transform": "int",
+          "default": 0
+        },
+        "zoom": {
+          "node": "31",
+          "input": "zoom",
+          "from": "params.cameraDistance",
+          "transform": "invert10",
+          "default": 5
+        },
+        "seed": {
+          "node": "14",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "14",
+          "input": "steps",
+          "from": "params.steps",
+          "default": 8
+        },
+        "cfg": {
+          "node": "14",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 0,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        }
+      ]
+    },
+    {
+      "id": "image-qwen-edit-fourview",
+      "name": "image-qwen-edit-fourview",
+      "label": "Qwen-Edit 四视图（本地）",
+      "type": "image",
+      "hidden": true,
+      "file": "image-qwen-fourview.json",
+      "description": "Qwen-Image-Edit 2509 + Lightning 4 步；把单角度角色图整理成四视图角色设定表。",
+      "bindings": {
+        "prompt": {
+          "node": "11",
+          "input": "prompt",
+          "default": "Convert the character in the image to a Character Sheet showing a face close-up, front full body, side full body and back full body views"
+        },
+        "image": {
+          "node": "13",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "negative": {
+          "node": "26",
+          "input": "text",
+          "default": ""
+        },
+        "width": {
+          "node": "17",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap16",
+          "default": 1024
+        },
+        "height": {
+          "node": "17",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap16",
+          "default": 1024
+        },
+        "seed": {
+          "node": "14",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "14",
+          "input": "steps",
+          "from": "params.steps",
+          "default": 8
+        },
+        "cfg": {
+          "node": "14",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "denoise": {
+          "node": "14",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 0,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        }
+      ]
+    },
+    {
+      "id": "image-qwen-edit-inpaint",
+      "name": "image-qwen-edit-inpaint",
+      "label": "Qwen-Edit 局部重绘（本地）",
+      "type": "image",
+      "hidden": true,
+      "file": "image-qwen-inpaint.json",
+      "description": "Qwen-Image-Edit 2509 + Lightning 4 步；按蒙版裁切重绘并贴回原图。",
+      "bindings": {
+        "prompt": {
+          "node": "11",
+          "input": "prompt"
+        },
+        "image": {
+          "node": "1",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "mask": {
+          "node": "2",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 1,
+          "required": true
+        },
+        "negative": {
+          "node": "26",
+          "input": "text",
+          "default": ""
+        },
+        "seed": {
+          "node": "14",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "14",
+          "input": "steps",
+          "from": "params.steps",
+          "default": 8
+        },
+        "cfg": {
+          "node": "14",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 1
+        },
+        "denoise": {
+          "node": "14",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        }
+      },
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1
+        },
+        {
+          "key": "steps",
+          "label": "步数",
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 8
+        },
+        {
+          "key": "cfg",
+          "label": "CFG",
+          "type": "number",
+          "min": 0,
+          "max": 10,
+          "step": 0.1,
+          "default": 1
+        }
+      ]
+    },
+    {
+      "id": "video-h3-ref2va-firstframe",
+      "name": "video-h3-ref2va-firstframe",
+      "type": "video",
+      "description": "",
+      "file": "video-h3-ref2va-firstframe.json",
+      "bindings": {
+        "steps": {
+          "node": "74",
+          "input": "steps",
+          "from": "quality.steps",
+          "default": 8
+        },
+        "image": {
+          "node": "1001",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0
+        },
+        "width": {
+          "node": "76",
+          "input": "width",
+          "from": "size.width",
+          "default": 1344,
+          "transform": "snap32"
+        },
+        "height": {
+          "node": "76",
+          "input": "height",
+          "from": "size.height",
+          "default": 768,
+          "transform": "snap32"
+        },
+        "length": {
+          "node": "76",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 124
+        },
+        "prompt": {
+          "node": "76",
+          "input": "prompt"
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [],
+      "lora": null,
+      "importedAt": "2026-11-15T17:18:46.476Z",
+      "source": {
+        "kind": "path",
+        "path": "D:\\InfiniteCanvas\\comfyui-gateway\\workflows\\h3-ref2va-firstframe.json"
+      },
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "video-h3-firstframe-local",
+      "name": "video-h3-firstframe-local",
+      "type": "video",
+      "description": "",
+      "file": "video-h3-firstframe-local.json",
+      "bindings": {
+        "steps": {
+          "node": "74",
+          "input": "steps",
+          "from": "quality.steps",
+          "default": 8
+        },
+        "image": {
+          "node": "1001",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0
+        },
+        "width": {
+          "node": "76",
+          "input": "width",
+          "from": "size.width",
+          "default": 1344,
+          "transform": "snap32"
+        },
+        "height": {
+          "node": "76",
+          "input": "height",
+          "from": "size.height",
+          "default": 768,
+          "transform": "snap32"
+        },
+        "length": {
+          "node": "76",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 124
+        },
+        "prompt": {
+          "node": "76",
+          "input": "prompt"
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [],
+      "lora": null,
+      "importedAt": "2026-11-15T17:23:39.362Z",
+      "source": {
+        "kind": "path",
+        "path": "D:\\InfiniteCanvas\\comfyui-gateway\\workflows\\h3-firstframe-local.json"
+      },
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "video-h3-firstframe-local-lite",
+      "name": "video-h3-firstframe-local-lite",
+      "type": "video",
+      "description": "",
+      "file": "video-h3-firstframe-local-lite.json",
+      "bindings": {
+        "steps": {
+          "node": "74",
+          "input": "steps",
+          "from": "quality.steps",
+          "default": 8
+        },
+        "image": {
+          "node": "1001",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0
+        },
+        "width": {
+          "node": "76",
+          "input": "width",
+          "from": "size.width",
+          "default": 768,
+          "transform": "snap32"
+        },
+        "height": {
+          "node": "76",
+          "input": "height",
+          "from": "size.height",
+          "default": 432,
+          "transform": "snap32"
+        },
+        "length": {
+          "node": "76",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 73
+        },
+        "prompt": {
+          "node": "76",
+          "input": "prompt"
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [],
+      "lora": null,
+      "importedAt": "2026-11-15T17:38:08.499Z",
+      "source": {
+        "kind": "path",
+        "path": "D:\\InfiniteCanvas\\comfyui-gateway\\workflows\\h3-firstframe-local-lite.json"
+      },
+      "hidden": true,
+      "_disabledReason": "P0-2 2026-11-16: enabled-but-unavailable，缺依赖，修复后移除此标记"
+    },
+    {
+      "id": "image-fs-card-single",
+      "name": "image-fs-card-single",
+      "type": "image",
+      "description": "P0-3 新增：角色卡单图 9:16（single_916 单格模板，1088×1920），4 格拼板保留为原工作流",
+      "file": "image-fs-card-single.json",
+      "bindings": {
+        "batch": {
+          "node": "6",
+          "input": "batch_size",
+          "from": "count",
+          "default": 1
+        },
+        "seed": {
+          "node": "7",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "steps": {
+          "node": "7",
+          "input": "steps",
+          "from": "params.steps",
+          "default": 20,
+          "fallbackFrom": "quality.steps"
+        },
+        "cfg": {
+          "node": "7",
+          "input": "cfg",
+          "from": "params.cfg",
+          "default": 4,
+          "fallbackFrom": "quality.cfg"
+        },
+        "prompt": {
+          "node": "1",
+          "input": "card_state"
+        },
+        "width": {
+          "node": "1",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap16",
+          "default": 1088
+        },
+        "height": {
+          "node": "1",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap16",
+          "default": 1920
+        },
+        "encode_resolution": {
+          "node": "5",
+          "input": "resolution",
+          "from": "params.encode_resolution",
+          "default": 1024,
+          "transform": "int"
+        },
+        "sampler_name": {
+          "node": "7",
+          "input": "sampler_name",
+          "from": "params.sampler_name",
+          "default": "euler"
+        },
+        "scheduler": {
+          "node": "7",
+          "input": "scheduler",
+          "from": "params.scheduler",
+          "default": "simple"
+        },
+        "denoise": {
+          "node": "7",
+          "input": "denoise",
+          "from": "params.denoise",
+          "default": 1
+        },
+        "negative": {
+          "node": "11",
+          "input": "text",
+          "default": ""
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "seed",
+          "label": "种子",
+          "type": "number",
+          "min": 1,
+          "max": 2147483647,
+          "step": 1,
+          "description": "留空则每次随机"
+        },
+        {
+          "key": "encode_resolution",
+          "type": "number",
+          "min": 256,
+          "max": 2048,
+          "step": 64,
+          "default": 1024
+        },
+        {
+          "key": "steps",
+          "label": "采样步数",
+          "type": "number",
+          "min": 1,
+          "max": 150,
+          "step": 1,
+          "default": 20
+        },
+        {
+          "key": "cfg",
+          "label": "CFG 强度",
+          "type": "number",
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "default": 4
+        },
+        {
+          "key": "sampler_name",
+          "label": "采样器",
+          "type": "select",
+          "options": [
+            "euler",
+            "euler_cfg_pp",
+            "euler_ancestral",
+            "euler_ancestral_cfg_pp",
+            "heun",
+            "heunpp2",
+            "exp_heun_2_x0",
+            "exp_heun_2_x0_sde",
+            "dpm_2",
+            "dpm_2_ancestral",
+            "lms",
+            "dpm_fast",
+            "dpm_adaptive",
+            "dpmpp_2s_ancestral",
+            "dpmpp_2s_ancestral_cfg_pp",
+            "dpmpp_sde",
+            "dpmpp_sde_gpu",
+            "dpmpp_2m",
+            "dpmpp_2m_cfg_pp",
+            "dpmpp_2m_sde",
+            "dpmpp_2m_sde_gpu",
+            "dpmpp_2m_sde_heun",
+            "dpmpp_2m_sde_heun_gpu",
+            "dpmpp_3m_sde",
+            "dpmpp_3m_sde_gpu",
+            "ddpm",
+            "lcm",
+            "ipndm",
+            "ipndm_v",
+            "deis",
+            "cfgpp_ud10_ab",
+            "res_multistep",
+            "res_multistep_cfg_pp",
+            "res_multistep_ancestral",
+            "res_multistep_ancestral_cfg_pp",
+            "gradient_estimation",
+            "gradient_estimation_cfg_pp",
+            "er_sde",
+            "seeds_2",
+            "seeds_3",
+            "sa_solver",
+            "sa_solver_pece",
+            "ddim",
+            "uni_pc",
+            "uni_pc_bh2"
+          ],
+          "default": "euler"
+        },
+        {
+          "key": "scheduler",
+          "label": "调度器",
+          "type": "select",
+          "options": [
+            "simple",
+            "sgm_uniform",
+            "karras",
+            "exponential",
+            "ddim_uniform",
+            "beta",
+            "normal",
+            "linear_quadratic",
+            "kl_optimal",
+            "beta57"
+          ],
+          "default": "simple"
+        },
+        {
+          "key": "denoise",
+          "label": "降噪强度",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 1
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-16T08:34:57.069Z",
+      "source": {
+        "kind": "derived-from",
+        "parent": "image-fs-7a8bc98b"
+      },
+      "label": "角色卡单图 9:16"
+    },
+    {
+      "id": "image-h3-image-t2i",
+      "name": "image-h3-image-t2i",
+      "type": "image",
+      "file": "image-h3-image-t2i.json",
+      "bindings": {
+        "seed": {
+          "random": true,
+          "transform": "int",
+          "from": "params.seed",
+          "input": "noise_seed",
+          "node": "12"
+        },
+        "steps": {
+          "from": "params.steps",
+          "input": "steps",
+          "node": "14",
+          "default": 6
+        },
+        "width": {
+          "transform": "snap32",
+          "from": "size.width",
+          "input": "width",
+          "node": "10",
+          "default": 2048
+        },
+        "height": {
+          "transform": "snap32",
+          "from": "size.height",
+          "input": "height",
+          "node": "10",
+          "default": 2048
+        },
+        "prompt": {
+          "input": "prompt",
+          "node": "10"
+        },
+        "cfg": {
+          "from": "params.cfg",
+          "input": "cfg",
+          "node": "13",
+          "default": 1
+        },
+        "reference_images": {
+          "node": "10",
+          "input": "images.image_1",
+          "from": "image",
+          "array": true,
+          "inputPrefix": "images.image_",
+          "max": 16,
+          "min": 0,
+          "indexBase": 1
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "step": 1,
+          "description": "留空则每次随机",
+          "type": "number",
+          "label": "种子",
+          "max": 2147483647,
+          "min": 1,
+          "key": "seed"
+        },
+        {
+          "step": 1,
+          "type": "number",
+          "label": "采样步数",
+          "max": 30,
+          "min": 1,
+          "key": "steps",
+          "default": 6
+        },
+        {
+          "step": 0.1,
+          "type": "number",
+          "label": "CFG 强度",
+          "max": 10,
+          "min": 0,
+          "key": "cfg",
+          "default": 1
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-26T10:56:32.254Z",
+      "source": {
+        "kind": "path",
+        "path": "D:/InfiniteCanvas/_new_wf_20261126/h3-image-t2i.api.json"
+      },
+      "label": "H3-Image 文生图",
+      "description": "MiniMax H3-Image 8G 干净文生图：只吃提示词+尺寸+种子，无角色卡模板、无扩写链"
+    },
+    {
+      "id": "image-qwen21-t2i",
+      "name": "image-qwen21-t2i",
+      "type": "image",
+      "file": "image-qwen21-t2i.json",
+      "bindings": {
+        "width": {
+          "from": "size.width",
+          "default": 1024,
+          "node": "5",
+          "transform": "snap16",
+          "input": "width"
+        },
+        "height": {
+          "from": "size.height",
+          "default": 1024,
+          "node": "5",
+          "transform": "snap16",
+          "input": "height"
+        },
+        "batch": {
+          "from": "count",
+          "default": 1,
+          "node": "5",
+          "input": "batch_size"
+        },
+        "seed": {
+          "from": "params.seed",
+          "node": "6",
+          "transform": "int",
+          "input": "seed",
+          "random": true
+        },
+        "steps": {
+          "from": "params.steps",
+          "default": 20,
+          "node": "6",
+          "input": "steps"
+        },
+        "cfg": {
+          "from": "params.cfg",
+          "default": 4,
+          "node": "6",
+          "input": "cfg"
+        },
+        "prompt": {
+          "node": "4",
+          "input": "prompt"
+        },
+        "negative": {
+          "default": "",
+          "node": "4",
+          "input": "negative_prompt"
+        },
+        "sampler_name": {
+          "from": "params.sampler_name",
+          "default": "euler",
+          "node": "6",
+          "input": "sampler_name"
+        },
+        "scheduler": {
+          "from": "params.scheduler",
+          "default": "simple",
+          "node": "6",
+          "input": "scheduler"
+        },
+        "denoise": {
+          "from": "params.denoise",
+          "default": 1,
+          "node": "6",
+          "input": "denoise"
+        },
+        "reference_images": {
+          "node": "4",
+          "input": "images.image_1",
+          "from": "image",
+          "array": true,
+          "inputPrefix": "images.image_",
+          "max": 16,
+          "min": 0,
+          "indexBase": 1
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "label": "种子",
+          "max": 2147483647,
+          "description": "留空则每次随机",
+          "min": 1,
+          "step": 1,
+          "key": "seed",
+          "type": "number"
+        },
+        {
+          "label": "采样步数",
+          "max": 100,
+          "min": 1,
+          "step": 1,
+          "default": 20,
+          "key": "steps",
+          "type": "number"
+        },
+        {
+          "label": "CFG 强度",
+          "max": 20,
+          "min": 0,
+          "step": 0.1,
+          "default": 4,
+          "key": "cfg",
+          "type": "number"
+        },
+        {
+          "label": "采样器",
+          "default": "euler",
+          "key": "sampler_name",
+          "options": [
+            "euler",
+            "euler_ancestral",
+            "dpmpp_2m",
+            "dpmpp_2m_sde",
+            "lcm",
+            "res_multistep",
+            "uni_pc"
+          ],
+          "type": "select"
+        },
+        {
+          "label": "调度器",
+          "default": "simple",
+          "key": "scheduler",
+          "options": [
+            "simple",
+            "sgm_uniform",
+            "karras",
+            "exponential",
+            "beta",
+            "normal"
+          ],
+          "type": "select"
+        },
+        {
+          "label": "降噪强度",
+          "max": 1,
+          "min": 0,
+          "step": 0.01,
+          "default": 1,
+          "key": "denoise",
+          "type": "number"
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-26T10:57:38.793Z",
+      "source": {
+        "kind": "path",
+        "path": "D:/InfiniteCanvas/_new_wf_20261126/qwen21-t2i.api.json"
+      },
+      "label": "Qwen Image 2.1 文生图",
+      "description": "Qwen Image 2.1 干净文生图：UNET+CLIP+VAE 直连，空 latent 控尺寸，无角色卡模板、无四格拼板"
+    },
+    {
+      "id": "video-wan-animate2-motion",
+      "name": "video-wan-animate2-motion",
+      "type": "video",
+      "description": "Wan2.2 Animate 14B 动作迁移：角色图 + 动作视频",
+      "file": "video-wan-animate2-motion.json",
+      "bindings": {
+        "prompt": {
+          "default": "参考图中的角色保持原有五官、发型与服装，动作与参考视频一致，全身动作自然流畅。",
+          "from": "prompt",
+          "node": "11",
+          "input": "text"
+        },
+        "negative": {
+          "node": "12",
+          "input": "text",
+          "default": ""
+        },
+        "steps": {
+          "transform": "int",
+          "default": 20,
+          "from": "params.steps",
+          "node": "16",
+          "input": "steps"
+        },
+        "image": {
+          "node": "5",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0
+        },
+        "pose_strength": {
+          "default": 1,
+          "from": "params.pose_strength",
+          "node": "14",
+          "input": "pose_strength"
+        },
+        "length": {
+          "node": "14",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames",
+          "fps": 16,
+          "default": 81
+        },
+        "seed": {
+          "transform": "int",
+          "random": true,
+          "from": "params.seed",
+          "node": "18",
+          "input": "noise_seed"
+        },
+        "cfg": {
+          "default": 3.5,
+          "from": "params.cfg",
+          "node": "18",
+          "input": "cfg"
+        },
+        "images": {
+          "required": true,
+          "from": "image",
+          "node": "5",
+          "input": "image"
+        },
+        "videos": {
+          "required": true,
+          "from": "video",
+          "node": "6",
+          "input": "file"
+        },
+        "width": {
+          "node": "14",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap32",
+          "default": 832
+        },
+        "height": {
+          "node": "14",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap32",
+          "default": 480
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "description": "留空则每次随机",
+          "max": 2147483647,
+          "min": 1,
+          "label": "种子",
+          "step": 1,
+          "key": "seed",
+          "type": "number"
+        },
+        {
+          "max": 40,
+          "min": 4,
+          "label": "步数",
+          "step": 1,
+          "default": 20,
+          "key": "steps",
+          "type": "number"
+        },
+        {
+          "max": 10,
+          "min": 1,
+          "label": "CFG",
+          "step": 0.1,
+          "default": 3.5,
+          "key": "cfg",
+          "type": "number"
+        },
+        {
+          "max": 2,
+          "min": 0,
+          "label": "动作强度",
+          "step": 0.05,
+          "default": 1,
+          "key": "pose_strength",
+          "type": "number"
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-26T13:40:38.59Z",
+      "source": {
+        "kind": "path",
+        "path": "D:\\InfiniteCanvas\\_new_wf_20261126\\wan-animate2.api.json"
+      },
+      "label": "动作迁移（Wan Animate 2）"
+    },
+    {
+      "id": "video-wan-animate2-swap",
+      "name": "video-wan-animate2-swap",
+      "type": "video",
+      "description": "Wan2.2 Animate 14B 角色替换：参考图角色替换进源视频，动作保持",
+      "file": "video-wan-animate2-swap.json",
+      "bindings": {
+        "prompt": {
+          "default": "把参考视频里的人物替换成参考图中的角色，保持原有动作与镜头运动，五官、发型、服装与参考图一致。",
+          "from": "prompt",
+          "input": "text",
+          "node": "11"
+        },
+        "negative": {
+          "node": "12",
+          "input": "text",
+          "default": ""
+        },
+        "steps": {
+          "transform": "int",
+          "default": 20,
+          "from": "params.steps",
+          "input": "steps",
+          "node": "16"
+        },
+        "image": {
+          "node": "5",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0
+        },
+        "seed": {
+          "transform": "int",
+          "random": true,
+          "from": "params.seed",
+          "input": "noise_seed",
+          "node": "18"
+        },
+        "cfg": {
+          "default": 3.5,
+          "from": "params.cfg",
+          "input": "cfg",
+          "node": "18"
+        },
+        "videos": {
+          "required": true,
+          "from": "video",
+          "input": "file",
+          "node": "6"
+        },
+        "images": {
+          "required": true,
+          "from": "image",
+          "input": "image",
+          "node": "5"
+        },
+        "length": {
+          "node": "14",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames",
+          "fps": 16,
+          "default": 81
+        },
+        "pose_strength": {
+          "default": 1,
+          "from": "params.pose_strength",
+          "input": "pose_strength",
+          "node": "14"
+        },
+        "width": {
+          "node": "14",
+          "input": "width",
+          "from": "size.width",
+          "transform": "snap32",
+          "default": 832
+        },
+        "height": {
+          "node": "14",
+          "input": "height",
+          "from": "size.height",
+          "transform": "snap32",
+          "default": 480
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "max": 2147483647,
+          "type": "number",
+          "key": "seed",
+          "step": 1,
+          "description": "留空则每次随机",
+          "min": 1,
+          "label": "种子"
+        },
+        {
+          "max": 40,
+          "type": "number",
+          "key": "steps",
+          "default": 20,
+          "step": 1,
+          "min": 4,
+          "label": "步数"
+        },
+        {
+          "max": 10,
+          "type": "number",
+          "key": "cfg",
+          "default": 3.5,
+          "step": 0.1,
+          "min": 1,
+          "label": "CFG"
+        },
+        {
+          "max": 2,
+          "type": "number",
+          "key": "pose_strength",
+          "default": 1,
+          "step": 0.05,
+          "min": 0,
+          "label": "动作强度"
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-26T13:43:42.849Z",
+      "source": {
+        "kind": "path",
+        "path": "D:\\InfiniteCanvas\\_new_wf_20261126\\wan-animate2-swap.api.json"
+      },
+      "label": "角色替换（Wan Animate 2）"
+    },
+    {
+      "id": "video-depth-capture",
+      "name": "video-depth-capture",
+      "type": "video",
+      "description": "Depth Anything V2 视频深度：逐帧输出与源同尺寸的深度视频",
+      "file": "video-depth-capture.json",
+      "bindings": {
+        "videos": {
+          "node": "1",
+          "required": true,
+          "from": "video",
+          "input": "file"
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [],
+      "lora": null,
+      "importedAt": "2026-11-26T13:44:14.768Z",
+      "source": {
+        "kind": "path",
+        "path": "D:\\InfiniteCanvas\\_new_wf_20261126\\depth-video.api.json"
+      },
+      "label": "深度捕捉（Depth V2）"
+    },
+    {
+      "id": "image-depth-capture",
+      "name": "image-depth-capture",
+      "type": "image",
+      "description": "Depth Anything V2 图片深度图，保持原图尺寸",
+      "file": "image-depth-capture.json",
+      "bindings": {
+        "image": {
+          "node": "1",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0
+        },
+        "images": {
+          "node": "1",
+          "required": true,
+          "from": "image",
+          "input": "image"
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [],
+      "lora": null,
+      "importedAt": "2026-11-26T13:44:15.678Z",
+      "source": {
+        "kind": "path",
+        "path": "D:\\InfiniteCanvas\\_new_wf_20261126\\depth-image.api.json"
+      },
+      "label": "深度图（Depth V2）"
+    },
+    {
+      "id": "video-2",
+      "name": "video-数字人 豆包版",
+      "type": "video",
+      "description": "数字人·MotionContext 合并版：音频驱动 + 人物/场景双参考，手动续接。",
+      "file": "video-2.json",
+      "bindings": {
+        "seed": {
+          "node": "172",
+          "input": "noise_seed",
+          "random": true
+        },
+        "steps": {
+          "node": "175",
+          "input": "steps",
+          "from": "quality.steps",
+          "default": 4
+        },
+        "width": {
+          "node": "290",
+          "input": "width",
+          "from": "size.width",
+          "default": 1344,
+          "transform": "snap32"
+        },
+        "height": {
+          "node": "290",
+          "input": "height",
+          "from": "size.height",
+          "default": 768,
+          "transform": "snap32"
+        },
+        "length": {
+          "node": "290",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 311
+        },
+        "fps": {
+          "node": "501",
+          "input": "fps",
+          "default": 24
+        },
+        "prompt": {
+          "node": "290",
+          "input": "prompt_en",
+          "from": "prompt"
+        },
+        "reference_images": {
+          "node": "290",
+          "input": "ref_images.ref_image_0",
+          "from": "image",
+          "array": true,
+          "inputPrefix": "ref_images.ref_image_",
+          "max": 9,
+          "min": 1
+        },
+        "reference_audios": {
+          "node": "290",
+          "input": "ref_audios.ref_audio_0",
+          "from": "audio",
+          "array": true,
+          "inputPrefix": "ref_audios.ref_audio_",
+          "max": 3,
+          "min": 0
+        },
+        "voice": {
+          "node": "511",
+          "input": "audio",
+          "from": "audio",
+          "required": true
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "503.latent_path",
+          "label": "读取路径",
+          "section": "镜头衔接",
+          "group": "#503 Load Latent · 读取上一镜",
+          "type": "text",
+          "default": "h3_context",
+          "description": "#503 H3 Motion Context Load Latent.latent_path：从这个目录读取上一镜留下的 latent。"
+        },
+        {
+          "key": "503.clip_index",
+          "label": "衔接片段号",
+          "section": "镜头衔接",
+          "group": "#503 Load Latent · 读取上一镜",
+          "type": "number",
+          "min": 0,
+          "max": 999,
+          "step": 1,
+          "default": 0,
+          "description": "#503 Load Latent.clip_index：读取第几号片段。要与上一镜的「本镜保存号」一致才能接上。"
+        },
+        {
+          "key": "502.filename_prefix",
+          "label": "保存路径前缀",
+          "section": "镜头衔接",
+          "group": "#502 Save Latent · 保存本镜",
+          "type": "text",
+          "default": "h3_context/clip",
+          "description": "#502 H3 Motion Context Save Latent.filename_prefix：本镜末尾 latent 写到这个路径前缀下。"
+        },
+        {
+          "key": "502.clip_index",
+          "label": "本镜保存号",
+          "section": "镜头衔接",
+          "group": "#502 Save Latent · 保存本镜",
+          "type": "number",
+          "min": 0,
+          "max": 999,
+          "step": 1,
+          "default": 1,
+          "description": "#502 Save Latent.clip_index：本镜保存到第几号。下一镜把「衔接片段号」填成这个值即可衔接。"
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-28T10:42:43.365Z",
+      "source": {
+        "kind": "path",
+        "path": "E:/MiniMaxH3/ComfyUI/user/default/workflows/数字人 豆包版.json"
+      },
+      "label": "数字人 豆包版"
+    },
+    {
+      "id": "video-3",
+      "name": "video-数字人 原始版",
+      "type": "video",
+      "description": "数字人原生长音频：按驱动音频时长自动分段续接，机位固定。",
+      "file": "video-3.json",
+      "bindings": {
+        "audio": {
+          "node": "951",
+          "input": "media_3",
+          "from": "audio",
+          "array": true,
+          "inputPrefix": "media_",
+          "indexBase": 3,
+          "min": 1,
+          "max": 1,
+          "loadType": "audio"
+        },
+        "image": {
+          "node": "951",
+          "input": "media_1",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true,
+          "asLink": true
+        },
+        "image2": {
+          "node": "951",
+          "input": "media_2",
+          "from": "image",
+          "imageIndex": 1,
+          "required": true,
+          "asLink": true
+        },
+        "width": {
+          "node": "951",
+          "input": "width",
+          "from": "size.width",
+          "default": 1152,
+          "transform": "snap32"
+        },
+        "height": {
+          "node": "951",
+          "input": "height",
+          "from": "size.height",
+          "default": 640,
+          "transform": "snap32"
+        },
+        "fps": {
+          "node": "951",
+          "input": "fps",
+          "default": 24
+        },
+        "prompt": {
+          "node": "951",
+          "input": "prompt",
+          "from": "prompt"
+        },
+        "seconds": {
+          "node": "951",
+          "input": "seconds",
+          "from": "seconds",
+          "default": 60
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [],
+      "lora": null,
+      "importedAt": "2026-11-28T10:42:44.561Z",
+      "source": {
+        "kind": "path",
+        "path": "E:/MiniMaxH3/ComfyUI/user/default/workflows/数字人 原始版.json"
+      },
+      "label": "数字人 原始版"
+    },
+    {
+      "id": "video-4",
+      "name": "video-高尚 魔改版",
+      "type": "video",
+      "description": "高尚尺寸 + MotionContext 续接链，支持分段与一键续接。",
+      "file": "video-4.json",
+      "bindings": {
+        "seed": {
+          "node": "129",
+          "input": "noise_seed",
+          "random": true
+        },
+        "steps": {
+          "node": "124",
+          "input": "steps",
+          "from": "quality.steps",
+          "default": 8
+        },
+        "image": {
+          "node": "136",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "width": {
+          "node": "131",
+          "input": "width",
+          "from": "size.width",
+          "default": 1344,
+          "transform": "snap32"
+        },
+        "height": {
+          "node": "131",
+          "input": "height",
+          "from": "size.height",
+          "default": 768,
+          "transform": "snap32"
+        },
+        "length": {
+          "node": "131",
+          "input": "length",
+          "from": "seconds",
+          "transform": "secondsToFrames17",
+          "fps": 24,
+          "default": 73
+        },
+        "fps": {
+          "node": "501",
+          "input": "fps",
+          "default": 24
+        },
+        "prompt": {
+          "node": "131",
+          "input": "prompt",
+          "from": "prompt"
+        }
+      },
+      "defaults": {},
+      "presets": {},
+      "parameters": [
+        {
+          "key": "503.latent_path",
+          "label": "读取路径",
+          "section": "镜头衔接",
+          "group": "#503 Load Latent · 读取上一镜",
+          "type": "text",
+          "default": "h3_context_gs",
+          "description": "#503 H3 Motion Context Load Latent.latent_path：从这个目录读取上一镜留下的 latent。"
+        },
+        {
+          "key": "503.clip_index",
+          "label": "衔接片段号",
+          "section": "镜头衔接",
+          "group": "#503 Load Latent · 读取上一镜",
+          "type": "number",
+          "min": 0,
+          "max": 999,
+          "step": 1,
+          "default": 0,
+          "description": "#503 Load Latent.clip_index：读取第几号片段。要与上一镜的「本镜保存号」一致才能接上。"
+        },
+        {
+          "key": "502.filename_prefix",
+          "label": "保存路径前缀",
+          "section": "镜头衔接",
+          "group": "#502 Save Latent · 保存本镜",
+          "type": "text",
+          "default": "h3_context_gs/clip",
+          "description": "#502 H3 Motion Context Save Latent.filename_prefix：本镜末尾 latent 写到这个路径前缀下。"
+        },
+        {
+          "key": "502.clip_index",
+          "label": "本镜保存号",
+          "section": "镜头衔接",
+          "group": "#502 Save Latent · 保存本镜",
+          "type": "number",
+          "min": 0,
+          "max": 999,
+          "step": 1,
+          "default": 1,
+          "description": "#502 Save Latent.clip_index：本镜保存到第几号。下一镜把「衔接片段号」填成这个值即可衔接。"
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-28T10:42:45.589Z",
+      "source": {
+        "kind": "path",
+        "path": "E:/MiniMaxH3/ComfyUI/user/default/workflows/高尚 魔改版.json"
+      },
+      "label": "高尚 魔改版"
+    },
+    {
+      "id": "video-esrgan-stream",
+      "name": "video-esrgan-stream",
+      "type": "video",
+      "category": "upscale",
+      "file": "video-esrgan-stream.json",
+      "description": "ESRGAN 4x-UltraSharp 逐帧流式超分：目标高度可调（默认 2160），NVENC 硬编，音频原样保留，显存约 3.4G。15 秒片段 ai2x 约 100 秒、ai4x 约 8-9 分钟、fast 约 4 秒。",
+      "bindings": {
+        "video": {
+          "node": "1",
+          "input": "file",
+          "from": "video",
+          "videoIndex": 0,
+          "required": true
+        },
+        "mode": {
+          "node": "2",
+          "input": "mode",
+          "from": "params.mode",
+          "default": "ai2x"
+        },
+        "height": {
+          "node": "2",
+          "input": "height",
+          "from": "params.height",
+          "transform": "int",
+          "default": 2160
+        },
+        "crf": {
+          "node": "2",
+          "input": "crf",
+          "from": "params.crf",
+          "transform": "int",
+          "default": 19
+        }
+      },
+      "parameters": [
+        {
+          "key": "mode",
+          "label": "超分模式",
+          "type": "select",
+          "options": [
+            "ai2x",
+            "ai4x",
+            "fast"
+          ],
+          "default": "ai2x",
+          "description": "ai2x 等效 2 倍、快（约 100 秒/15 秒片段）；ai4x 全量 4 倍、最清晰（约 8-9 分钟）；fast 只做 lanczos+锐化（约 4 秒）。"
+        },
+        {
+          "key": "height",
+          "label": "目标高度",
+          "type": "number",
+          "min": 0,
+          "max": 4320,
+          "step": 2,
+          "default": 2160
+        },
+        {
+          "key": "crf",
+          "label": "质量 CRF",
+          "type": "number",
+          "min": 12,
+          "max": 32,
+          "step": 1,
+          "default": 19
+        }
+      ],
+      "label": "ESRGAN 视频超分（流式 4K）"
+    },
+    {
+      "id": "image-kandinsky-sr",
+      "name": "image-kandinsky-sr",
+      "type": "image",
+      "description": "Kandinsky ImageSR 2.0 int8 量化版：1 步直出，2x/4x，单张最高可到 8K 级别。实测 2730×1536→10920×6144 用 158 秒，8G 显存不爆。",
+      "file": "image-kandinsky-sr.json",
+      "bindings": {
+        "image": {
+          "node": "1",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "scale": {
+          "node": "4",
+          "input": "scale",
+          "from": "params.scale",
+          "default": "4x"
+        },
+        "creativity": {
+          "node": "4",
+          "input": "creativity",
+          "from": "params.creativity",
+          "transform": "int",
+          "default": 4
+        },
+        "tile_batch_size": {
+          "node": "4",
+          "input": "tile_batch_size",
+          "from": "params.tile_batch_size",
+          "transform": "int",
+          "default": 1
+        },
+        "kernels": {
+          "node": "4",
+          "input": "kernels",
+          "from": "params.kernels",
+          "default": "fast"
+        }
+      },
+      "defaults": {
+        "scale": "4x",
+        "creativity": 4,
+        "tile_batch_size": 1,
+        "kernels": "fast"
+      },
+      "presets": {},
+      "parameters": [
+        {
+          "key": "scale",
+          "label": "放大倍率",
+          "type": "select",
+          "options": [
+            "2x",
+            "4x"
+          ],
+          "default": "4x"
+        },
+        {
+          "key": "creativity",
+          "label": "创造力（补细节强度）",
+          "type": "number",
+          "min": 0,
+          "max": 8,
+          "step": 1,
+          "default": 4,
+          "description": "越高越会补细节（也越可能造出原图没有的东西），0 最保守。"
+        },
+        {
+          "key": "tile_batch_size",
+          "label": "分块批大小",
+          "type": "number",
+          "min": 1,
+          "max": 16,
+          "step": 1,
+          "default": 1,
+          "description": "大图爆显存时保持 1；显存足够可加大提速。"
+        },
+        {
+          "key": "kernels",
+          "label": "算子精度",
+          "type": "select",
+          "options": [
+            "fast",
+            "exact"
+          ],
+          "default": "fast"
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-29T09:55:00.439Z",
+      "source": {
+        "kind": "path",
+        "path": "D:\\InfiniteCanvas\\comfyui-gateway\\workflows\\image-kandinsky-sr.json"
+      },
+      "category": "",
+      "label": "Kandinsky 图像超分（ImageSR 2.0）",
+      "hidden": false
+    },
+    {
+      "id": "video-kandinsky-sr",
+      "name": "video-kandinsky-sr",
+      "type": "video",
+      "description": "Kandinsky 6.0 VSR 2.0 int8 量化版视频超分：2x/2.25x/4x 任意长度。出厂参数已按 8G 卡调低（窗口 81 帧 + latent 拼接 + 重叠 0.1），10 秒 864×480→1728×960 约 5-8 分钟；想要接缝更少可把窗口改 121。",
+      "file": "video-kandinsky-sr.json",
+      "bindings": {
+        "video": {
+          "node": "1",
+          "input": "file",
+          "from": "video",
+          "videoIndex": 0,
+          "required": true
+        },
+        "scale": {
+          "node": "3",
+          "input": "scale",
+          "from": "params.scale",
+          "default": "2x"
+        },
+        "seed": {
+          "node": "3",
+          "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "default": 42
+        },
+        "overlap": {
+          "node": "3",
+          "input": "overlap",
+          "from": "params.overlap",
+          "default": 0.1
+        },
+        "kernels": {
+          "node": "3",
+          "input": "kernels",
+          "from": "params.kernels",
+          "default": "fast"
+        },
+        "stitch": {
+          "node": "3",
+          "input": "stitch",
+          "from": "params.stitch",
+          "default": "latent"
+        },
+        "window_frames": {
+          "node": "3",
+          "input": "window_frames",
+          "from": "params.window_frames",
+          "transform": "int",
+          "default": 81
+        },
+        "fps": {
+          "node": "3",
+          "input": "fps",
+          "from": "params.fps",
+          "transform": "int",
+          "default": 24
+        }
+      },
+      "defaults": {
+        "scale": "2x",
+        "seed": 42,
+        "overlap": 0.1,
+        "kernels": "fast",
+        "stitch": "latent",
+        "window_frames": 81,
+        "fps": 24
+      },
+      "presets": {},
+      "parameters": [
+        {
+          "key": "scale",
+          "label": "放大倍率",
+          "type": "select",
+          "options": [
+            "2x",
+            "2.25x",
+            "4x"
+          ],
+          "default": "2x",
+          "description": "最低就是 2x，没有 1x；4x 显存与时间约翻倍。"
+        },
+        {
+          "key": "window_frames",
+          "label": "窗口帧数",
+          "type": "number",
+          "min": 17,
+          "max": 505,
+          "step": 8,
+          "default": 81,
+          "description": "必须是 1+8k。81 速度最快显存最省，约每 3.4 秒一个接缝；121 接缝少三分之一、慢约一半；361 是作者默认，8G 卡会顶显存且慢 3-5 倍。"
+        },
+        {
+          "key": "stitch",
+          "label": "拼接方式",
+          "type": "select",
+          "options": [
+            "latent",
+            "pixels"
+          ],
+          "default": "latent",
+          "description": "latent 先拼再解码，速度约快一倍；pixels 每段都解码，质量略稳但慢。"
+        },
+        {
+          "key": "overlap",
+          "label": "段间重叠",
+          "type": "number",
+          "min": 0,
+          "max": 0.5,
+          "step": 0.01,
+          "default": 0.1,
+          "description": "0.1 省算力；0.2 接缝融合更柔。"
+        },
+        {
+          "key": "kernels",
+          "label": "算子精度",
+          "type": "select",
+          "options": [
+            "fast",
+            "exact"
+          ],
+          "default": "fast",
+          "description": "fast 用更快的自研算子，exact 逐位对齐但明显慢。"
+        },
+        {
+          "key": "seed",
+          "label": "随机种子",
+          "type": "number",
+          "min": 0,
+          "max": 4294967295,
+          "step": 1,
+          "default": 42
+        },
+        {
+          "key": "fps",
+          "label": "输出帧率",
+          "type": "number",
+          "min": 6,
+          "max": 60,
+          "step": 1,
+          "default": 24,
+          "description": "源视频高于 24fps 会被降到该值。"
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-29T09:55:00.463Z",
+      "source": {
+        "kind": "path",
+        "path": "D:\\InfiniteCanvas\\comfyui-gateway\\workflows\\video-kandinsky-sr.json"
+      },
+      "category": "",
+      "label": "Kandinsky 视频超分（VSR 2.0）",
+      "hidden": false
+    },
+    {
+      "id": "image-dlss5-upscale",
+      "name": "image-dlss5-upscale",
+      "type": "image",
+      "description": "DLSS5 神经渲染图像超分（Aiden 工作流）：Natural/Cinematic 风格、intensity/detail/color 可调，保真补局部细节不换脸。默认 3x，可填 width 精确控制输出宽度。需 RTX 40/50 系显卡 + 驱动 616.56+。",
+      "file": "image-dlss5-upscale.json",
+      "bindings": {
+        "image": {
+          "node": "34",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "style": {
+          "node": "29",
+          "input": "style",
+          "from": "params.style",
+          "default": "Cinematic"
+        },
+        "intensity": {
+          "node": "29",
+          "input": "intensity",
+          "from": "params.intensity",
+          "transform": "float",
+          "default": 1
+        },
+        "detail": {
+          "node": "29",
+          "input": "detail",
+          "from": "params.detail",
+          "transform": "float",
+          "default": 1
+        },
+        "color": {
+          "node": "29",
+          "input": "color",
+          "from": "params.color",
+          "transform": "float",
+          "default": 0.5
+        },
+        "width": {
+          "node": "29",
+          "input": "width",
+          "from": "params.width",
+          "transform": "int",
+          "default": 0
+        }
+      },
+      "defaults": {
+        "style": "Cinematic",
+        "intensity": 1,
+        "detail": 1,
+        "color": 0.5,
+        "width": 0
+      },
+      "presets": {},
+      "parameters": [
+        {
+          "key": "style",
+          "label": "风格",
+          "type": "select",
+          "options": [
+            "Default",
+            "Natural",
+            "Cinematic"
+          ],
+          "default": "Cinematic",
+          "description": "Natural 更适合真人/AI 人物，肤色变化小；Cinematic 对比更强。"
+        },
+        {
+          "key": "intensity",
+          "label": "神经渲染强度",
+          "type": "number",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "default": 1,
+          "description": "越高增强越强；AI 人物建议 0.8-1.0，避免加工感。"
+        },
+        {
+          "key": "detail",
+          "label": "细节保留",
+          "type": "number",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "default": 1,
+          "description": "1=全量 NR，0=纯原图。人物保真可降到 0.8。"
+        },
+        {
+          "key": "color",
+          "label": "色彩保真",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.5,
+          "description": "0=保留原色调，1=完全用 NR 色彩。担心偏色调低。"
+        },
+        {
+          "key": "width",
+          "label": "输出宽度(0=用倍率)",
+          "type": "number",
+          "min": 0,
+          "max": 7680,
+          "step": 2,
+          "default": 0,
+          "description": "填 1920 直接定宽；0 则用 scale 倍率（默认 3x）。"
+        }
+      ],
+      "lora": null,
+      "importedAt": "2026-11-29T23:37:05.000Z",
+      "source": {
+        "kind": "path",
+        "path": "D:/InfiniteCanvas/comfyui-gateway/workflows/image-dlss5-upscale.json"
+      },
+      "category": "",
+      "label": "DLSS5 图像超分（神经渲染）",
+      "hidden": true
+    },
+    {
+      "id": "video-dlss5-upscale",
+      "name": "video-dlss5-upscale",
+      "type": "video",
+      "description": "DLSS5 神经渲染视频超分（Aiden 工作流）：DLSS 2x + RTX Video SR(ULTRA 1.5x) 双重超分串联，一次出最终高清成片，音频接回原轨。需 RTX 40/50 系显卡 + 驱动 616.56+。",
+      "file": "video-dlss5-upscale.json",
+      "bindings": {
+        "video": {
+          "node": "13",
+          "input": "video",
+          "from": "video",
+          "videoIndex": 0,
+          "required": true
+        },
+        "style": {
+          "node": "2",
+          "input": "style",
+          "from": "params.style",
+          "default": "Cinematic"
+        },
+        "intensity": {
+          "node": "2",
+          "input": "intensity",
+          "from": "params.intensity",
+          "transform": "float",
+          "default": 0.85
+        },
+        "detail": {
+          "node": "2",
+          "input": "detail",
+          "from": "params.detail",
+          "transform": "float",
+          "default": 0.8
+        },
+        "color": {
+          "node": "2",
+          "input": "color",
+          "from": "params.color",
+          "transform": "float",
+          "default": 0.3
+        },
+        "width": {
+          "node": "2",
+          "input": "width",
+          "from": "params.width",
+          "transform": "int",
+          "default": 0
+        },
+        "quality": {
+          "node": "23",
+          "input": "quality",
+          "from": "params.quality",
+          "default": "ULTRA"
+        }
+      },
+      "defaults": {
+        "style": "Cinematic",
+        "intensity": 0.85,
+        "detail": 0.8,
+        "color": 0.3,
+        "width": 0,
+        "quality": "ULTRA"
+      },
+      "presets": {},
+      "parameters": [
+        {
+          "key": "style",
+          "label": "DLSS 风格",
+          "type": "select",
+          "options": [
+            "Default",
+            "Natural",
+            "Cinematic"
+          ],
+          "default": "Cinematic",
+          "description": "Natural 肤色变化小；AI 人物保真优先可选 Natural。"
+        },
+        {
+          "key": "intensity",
+          "label": "神经渲染强度",
+          "type": "number",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "default": 0.85,
+          "description": "默认 0.85 已偏保守，避免加工感。"
+        },
+        {
+          "key": "detail",
+          "label": "细节保留",
+          "type": "number",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "default": 0.8,
+          "description": "保留 20% 原画面，降低 NR 强度。"
+        },
+        {
+          "key": "color",
+          "label": "色彩保真",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.3,
+          "description": "0.3 大量保留原色调，抑制 DLSS 偏色。"
+        },
+        {
+          "key": "width",
+          "label": "输出宽度(0=用倍率)",
+          "type": "number",
+          "min": 0,
+          "max": 7680,
+          "step": 2,
+          "default": 0,
+          "description": "填 1920 定宽；0 用 DLSS scale=2 倍率。"
+        },
+        {
+          "key": "quality",
+          "label": "RTX 增强档",
+          "type": "select",
+          "options": [
+            "LOW",
+            "MEDIUM",
+            "HIGH",
+            "ULTRA",
+            "HIGHBITRATE_HIGH"
+          ],
+          "default": "ULTRA",
+          "description": "第二级 RTX Video SR 质量；干净 AI 源可试 HIGHBITRATE_HIGH。"
+        }
+      ],
+      "audioTrack": {
+        "node": "37",
+        "input": "audio"
+      },
+      "lora": null,
+      "importedAt": "2026-11-29T23:37:05.000Z",
+      "source": {
+        "kind": "path",
+        "path": "D:/InfiniteCanvas/comfyui-gateway/workflows/video-dlss5-upscale.json"
+      },
+      "category": "",
+      "label": "DLSS5 视频超分（双重串联）",
+      "hidden": false
+    }
+  ]
+}

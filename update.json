@@ -1,0 +1,27 @@
+{
+  "version": "v0.24.13",
+  "publishedAt": "2026-11-06",
+  "notes": "本批更新：Qwen 2.1 图像整合包升级到 v2（文生图/编辑/局部重绘/扩图/元素移除五合一，多角度新增视角范围）；随包内置 Goohai 工具节点，3 个配套 LoRA 改为魔搭自托管下载；去掉 Qwen 采样步数选择器；旧的单功能 Qwen 工作流归档，已有图片卡继续可用。云端镜像不随本批更新。",
+  "repository": "https://modelscope.cn/datasets/shensanshu/ComfyUI-Local-Infinite-Canvas",
+  "downloadUrl": "https://modelscope.cn/datasets/shensanshu/ComfyUI-Local-Infinite-Canvas/resolve/master/patches/update-bridge.zip",
+  "mirrors": {
+    "modelscope": "https://modelscope.cn/datasets/shensanshu/ComfyUI-Local-Infinite-Canvas"
+  },
+  "patch": {
+    "url": "https://modelscope.cn/datasets/shensanshu/ComfyUI-Local-Infinite-Canvas/resolve/master/patches/v0.24.13.zip",
+    "sha256": "58ab24515cfb75bb26731314c6c184228caf8756e8da5d3bbddf0e6ed63b8c36",
+    "size": 93809368
+  },
+  "bridge": {
+    "url": "https://modelscope.cn/datasets/shensanshu/ComfyUI-Local-Infinite-Canvas/resolve/master/patches/update-bridge.zip",
+    "sha256": "7d4cf0abfad8ad48d59d536200cd64b07c5ce408036ad1d7dfbe69c7afdc620a",
+    "size": 6063
+  },
+  "assistantRuntime": {
+    "sha256": "759f93fdedf60696d351abbae7ca4515ceb37470475b345a6e6b664ad09a0ce3",
+    "size": 131205897,
+    "fullPackageUrl": "https://pan.quark.cn/s/a4a8eead0730",
+    "url": "https://modelscope.cn/datasets/shensanshu/ComfyUI-Local-Infinite-Canvas/resolve/master/assistant/assistant-runtime.zip",
+    "runtimeVersion": "v0.24.10"
+  }
+}

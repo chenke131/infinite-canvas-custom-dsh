@@ -1,0 +1,564 @@
+{
+  "164": {
+    "inputs": {
+      "unet_name": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "UNet加载器"
+    }
+  },
+  "165": {
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "type": "minimax",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "加载CLIP"
+    }
+  },
+  "166": {
+    "inputs": {
+      "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "加载VAE"
+    }
+  },
+  "167": {
+    "inputs": {
+      "aspect_ratio": "16:9 (Widescreen)",
+      "megapixels": 0.4,
+      "multiple": 32
+    },
+    "class_type": "ResolutionSelector",
+    "_meta": {
+      "title": "分辨率选择器"
+    }
+  },
+  "168": {
+    "inputs": {
+      "expression": "max (5, round (a * 24)) + (5 - (max (5, round (a * 24)) % 17)) % 17",
+      "values.a": [
+        "171",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "数学表达式"
+    }
+  },
+  "170": {
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "加载VAE"
+    }
+  },
+  "171": {
+    "inputs": {
+      "value": 15
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "浮点数"
+    }
+  },
+  "172": {
+    "inputs": {
+      "noise_seed": 921669041853298
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "随机噪波"
+    }
+  },
+  "175": {
+    "inputs": {
+      "scheduler": "simple",
+      "steps": 4,
+      "denoise": 1,
+      "model": [
+        "197",
+        0
+      ]
+    },
+    "class_type": "BasicScheduler",
+    "_meta": {
+      "title": "基本调度器"
+    }
+  },
+  "182": {
+    "inputs": {
+      "lora_name": "minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "strength_model": 1,
+      "model": [
+        "164",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "LoRA加载器（仅模型）"
+    }
+  },
+  "193": {
+    "inputs": {
+      "attention": "comfy kitchen attention",
+      "model": [
+        "182",
+        0
+      ]
+    },
+    "class_type": "ModelAttentionBackend",
+    "_meta": {
+      "title": "模型注意力后端"
+    }
+  },
+  "196": {
+    "inputs": {
+      "head_chunks": 1,
+      "model": [
+        "288",
+        0
+      ]
+    },
+    "class_type": "MiniMaxLowVRAMAttention",
+    "_meta": {
+      "title": "MiniMax H3 Low VRAM Attention"
+    }
+  },
+  "197": {
+    "inputs": {
+      "chunks": 2,
+      "seq_threshold": 4096,
+      "model": [
+        "196",
+        0
+      ]
+    },
+    "class_type": "MiniMaxChunkFeedForward",
+    "_meta": {
+      "title": "MiniMax H3 Chunk FeedForward"
+    }
+  },
+  "288": {
+    "inputs": {
+      "enabled": true,
+      "blend_weight": 0.5,
+      "degree": 1,
+      "ridge_lambda": 0.1,
+      "window_size": 2,
+      "flex_window": 0.75,
+      "warmup_steps": 1,
+      "tail_actual_steps": 1,
+      "max_history": 8,
+      "debug": false,
+      "history_storage": "system_ram",
+      "bootstrap_first_forecast": true,
+      "anchor_residual_feedback": false,
+      "selective_rollback_correction": false,
+      "offline_smoothing_replay": true,
+      "audio_blend_weight": 0,
+      "offline_archive_storage": "system_ram",
+      "model_aware_mode": "off",
+      "model_aware_risk_threshold": 0.65,
+      "model_aware_trust_shrinkage": false,
+      "model_aware_replay_generic_correction": false,
+      "generic_correction_mode": "coordinate_rls",
+      "generic_correction_limiter": "hard_clip",
+      "generic_correction_limit": 0.4,
+      "generic_correction_attenuation": "no_attenuation",
+      "sa_pece_forecast_policy": "balanced",
+      "model": [
+        "193",
+        0
+      ]
+    },
+    "class_type": "SpectrumApplyMiniMaxH3",
+    "_meta": {
+      "title": "Spectrum Apply MiniMax H3"
+    }
+  },
+  "290": {
+    "inputs": {
+      "prompt_zh": "A cinematic shot based on the provided reference images.",
+      "prompt_en": "A cinematic shot based on the provided reference images.",
+      "width": [
+        "167",
+        0
+      ],
+      "height": [
+        "167",
+        1
+      ],
+      "length": [
+        "168",
+        1
+      ],
+      "ref_image_size": "match",
+      "clip": [
+        "165",
+        0
+      ],
+      "vae": [
+        "170",
+        0
+      ],
+      "audio_vae": [
+        "166",
+        0
+      ],
+      "ref_images.ref_image_0": [
+        "531",
+        0
+      ],
+      "ref_images.ref_image_1": [
+        "505",
+        0
+      ],
+      "ref_images.ref_image_2": [
+        "506",
+        0
+      ],
+      "ref_images.ref_image_3": [
+        "540",
+        0
+      ],
+      "ref_images.ref_image_4": [
+        "541",
+        0
+      ],
+      "ref_images.ref_image_5": [
+        "542",
+        0
+      ],
+      "ref_images.ref_image_6": [
+        "543",
+        0
+      ],
+      "ref_images.ref_image_7": [
+        "544",
+        0
+      ],
+      "ref_images.ref_image_8": [
+        "545",
+        0
+      ]
+    },
+    "class_type": "H3RefVideoZH",
+    "_meta": {
+      "title": "H3 参考生成视频（中文直输）"
+    }
+  },
+  "295": {
+    "inputs": {
+      "model": [
+        "197",
+        0
+      ],
+      "conditioning": [
+        "500",
+        0
+      ]
+    },
+    "class_type": "BasicGuider",
+    "_meta": {
+      "title": "基本引导器"
+    }
+  },
+  "296": {
+    "inputs": {
+      "noise": [
+        "172",
+        0
+      ],
+      "guider": [
+        "295",
+        0
+      ],
+      "sampler": [
+        "349",
+        0
+      ],
+      "sigmas": [
+        "175",
+        0
+      ],
+      "latent_image": [
+        "290",
+        1
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "自定义采样器（高级）"
+    }
+  },
+  "297": {
+    "inputs": {
+      "samples": [
+        "296",
+        0
+      ],
+      "vae": [
+        "170",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE解码"
+    }
+  },
+  "298": {
+    "inputs": {
+      "samples": [
+        "296",
+        1
+      ],
+      "vae": [
+        "166",
+        0
+      ]
+    },
+    "class_type": "VAEDecodeAudio",
+    "_meta": {
+      "title": "VAE解码（音频）"
+    }
+  },
+  "299": {
+    "inputs": {
+      "fps": 24,
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "codec": "none",
+      "images": [
+        "501",
+        0
+      ],
+      "audio": [
+        "501",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "创建视频"
+    }
+  },
+  "300": {
+    "inputs": {
+      "filename_prefix": "video/ComfyUI",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "299",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "保存视频"
+    }
+  },
+  "333": {
+    "inputs": {
+      "filename_prefix": "ComfyUI",
+      "images": [
+        "297",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "保存图像"
+    }
+  },
+  "346": {
+    "inputs": {
+      "any": [
+        "290",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3ClearCache",
+    "_meta": {
+      "title": "MiniMax-H3-ClearCache"
+    }
+  },
+  "349": {
+    "inputs": {
+      "sampler_name": "res_multistep"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "K采样器选择"
+    }
+  },
+  "500": {
+    "inputs": {
+      "context_length": "22",
+      "audio_context_length": 24,
+      "conditioning": [
+        "290",
+        0
+      ],
+      "vae": [
+        "170",
+        0
+      ],
+      "latent": [
+        "290",
+        1
+      ],
+      "context_latent": [
+        "503",
+        0
+      ],
+      "audio_vae": [
+        "166",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3MotionContext",
+    "_meta": {
+      "title": "H3 Motion Context"
+    }
+  },
+  "501": {
+    "inputs": {
+      "trim_frames": [
+        "500",
+        1
+      ],
+      "fps": 24,
+      "match_tail": true,
+      "images": [
+        "297",
+        0
+      ],
+      "audio": [
+        "298",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3MotionContextTrim",
+    "_meta": {
+      "title": "H3 Motion Context Trim"
+    }
+  },
+  "502": {
+    "inputs": {
+      "filename_prefix": "h3_context/clip",
+      "clip_index": 1,
+      "latent": [
+        "296",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3MotionContextSaveLatent",
+    "_meta": {
+      "title": "H3 Motion Context Save Latent"
+    }
+  },
+  "503": {
+    "inputs": {
+      "latent_path": "h3_context",
+      "clip_index": 0
+    },
+    "class_type": "MiniMaxH3MotionContextLoadLatent",
+    "_meta": {
+      "title": "H3 Motion Context Load Latent"
+    }
+  },
+  "505": {
+    "inputs": {
+      "image": "z-image-turbo_00142_.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "ref_image_1"
+    }
+  },
+  "506": {
+    "inputs": {
+      "image": "z-image-turbo_00150_.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "ref_image_2"
+    }
+  },
+  "531": {
+    "inputs": {
+      "image": "z-image-turbo_00147_.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "ref_image_0"
+    }
+  },
+  "540": {
+    "inputs": {
+      "image": "ENV-901.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "ref_image_3"
+    }
+  },
+  "541": {
+    "inputs": {
+      "image": "ENV-901.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "ref_image_4"
+    }
+  },
+  "542": {
+    "inputs": {
+      "image": "ENV-901.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "ref_image_5"
+    }
+  },
+  "543": {
+    "inputs": {
+      "image": "ENV-901.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "ref_image_6"
+    }
+  },
+  "544": {
+    "inputs": {
+      "image": "ENV-901.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "ref_image_7"
+    }
+  },
+  "545": {
+    "inputs": {
+      "image": "ENV-901.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "ref_image_8"
+    }
+  }
+}

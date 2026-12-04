@@ -1,0 +1,92 @@
+{
+  "2": {
+    "class_type": "DLSSNR_Video",
+    "inputs": {
+      "style": "Cinematic",
+      "preset": "Default",
+      "intensity": 0.85,
+      "local_structure": 0.8,
+      "local_tone": 0.65,
+      "skin": -1,
+      "global_tone": -1,
+      "detail": 0.8,
+      "color": 0.3,
+      "ui_correction": false,
+      "auto_mask": false,
+      "hdr": false,
+      "scale": 2,
+      "width": 0,
+      "adapter": 0,
+      "motion": true,
+      "motion_engine": "auto",
+      "motion_vis": false,
+      "images_fps": 24,
+      "images": [
+        "13",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "DLSSNR_Video"
+    }
+  },
+  "13": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "placeholder.mp4",
+      "force_rate": 0,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 0,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "AnimateDiff"
+    },
+    "_meta": {
+      "title": "加载视频"
+    }
+  },
+  "23": {
+    "class_type": "RTXVideoSuperResolution",
+    "inputs": {
+      "resize_type": "scale by multiplier",
+      "resize_type.scale": 1.5,
+      "quality": "ULTRA",
+      "strength": 1,
+      "image_encoding": "8-bit RGB",
+      "images": [
+        "2",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "RTXVideoSuperResolution"
+    }
+  },
+  "37": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "frame_rate": 24,
+      "loop_count": 0,
+      "filename_prefix": "AnimateDiff",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 19,
+      "save_metadata": false,
+      "trim_to_audio": false,
+      "pingpong": false,
+      "save_output": true,
+      "images": [
+        "23",
+        0
+      ],
+      "audio": [
+        "13",
+        2
+      ]
+    },
+    "_meta": {
+      "title": "合并为视频"
+    }
+  }
+}

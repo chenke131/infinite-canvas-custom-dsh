@@ -1,0 +1,184 @@
+{
+  "941": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": [
+        "945",
+        0
+      ],
+      "filename_prefix": "video/ComfyUI",
+      "format": "auto",
+      "codec": "auto"
+    },
+    "_meta": {
+      "title": "SaveVideo"
+    }
+  },
+  "942": {
+    "class_type": "AICG3D_H3Loader",
+    "inputs": {
+      "fl2va_model": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "ref2va_model": "H3/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "text_encoder": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "video_vae": "H3/minimax_h3_video_vae_int8_convrot.safetensors",
+      "audio_vae": "minimax_h3_audio_vae_fp32.safetensors",
+      "lora_1": "none",
+      "lora_1_strength": 1,
+      "lora_2": "none",
+      "lora_2_strength": 0.3,
+      "lora_3": "none",
+      "lora_3_strength": 1,
+      "lora_4": "none",
+      "lora_4_strength": 1,
+      "non_h3_policy": "自动回落",
+      "lora_5": "none",
+      "lora_5_strength": 1,
+      "lora_6": "none",
+      "lora_6_strength": 1,
+      "lora_7": "none",
+      "lora_7_strength": 1,
+      "lora_8": "none",
+      "lora_8_strength": 1,
+      "lora_9": "none",
+      "lora_9_strength": 1,
+      "注意力加速(Sage)": "Comfy Kitchen INT8"
+    },
+    "_meta": {
+      "title": "AICG3D_H3Loader"
+    }
+  },
+  "945": {
+    "class_type": "AICG3D_H3RenderAdvancedWithModel",
+    "inputs": {
+      "model": [
+        "951",
+        0
+      ],
+      "h3_context": [
+        "951",
+        1
+      ],
+      "noise_seed": 733741612994171,
+      "sampler_name": "euler",
+      "scheduler": "beta",
+      "steps": 8,
+      "denoise": 1,
+      "cleanup_after_run": "释放缓存",
+      "guide_frame_idx": 0,
+      "digital_human_selflift": true,
+      "digital_human_upscale_scale": 1,
+      "digital_human_cfg": 1,
+      "digital_human_transition_step": 5,
+      "digital_human_lowres_scale": 0.5,
+      "digital_human_upscaler_model": "minimax_h3_latent_upscaler_3d_fp16.safetensors",
+      "digital_human_refiner_lora": "none",
+      "show_advanced_inputs": false,
+      "sample_preview": false,
+      "relay_vsr_enabled": false,
+      "relay_vsr_model": "relayvsr_x2_lightx2v_int8_convrot.safetensors",
+      "relay_vsr_vae": "relayvsr_flash_vae_x2_fp32.safetensors",
+      "relay_vsr_detail": 0.5,
+      "relay_lock_source_exposure": true
+    },
+    "_meta": {
+      "title": "AICG3D_H3RenderAdvancedWithModel"
+    }
+  },
+  "951": {
+    "class_type": "AICG3D_H3",
+    "inputs": {
+      "h3_bundle": [
+        "1027",
+        0
+      ],
+      "mode": "digital_human",
+      "prompt": "<Image 1> is the person to animate. <Image 2> is the scene background. Keep the person's face, hairstyle and outfit exactly as in <Image 1>, place them into the scene of <Image 2>, framed as a waist-up medium shot, facing the camera, speaking in sync with the driving audio, natural lip movements, natural blink and small head movement, steady locked camera, static background, no cuts.",
+      "resolution": "480P",
+      "aspect_ratio": "16:9",
+      "width": 1152,
+      "height": 640,
+      "seconds": 10,
+      "advanced": true,
+      "fps": 24,
+      "keyframe_role": "first",
+      "ref_image_size": "match",
+      "reference_mention_mode": "index",
+      "prompt_optimizer_settings": false,
+      "prompt_optimizer_scene_guide": "none",
+      "digital_human_rife": false,
+      "digital_human_rife_model": "rife47.pth",
+      "digital_human_rife_multiplier": 4,
+      "digital_human_rife_fast_mode": true,
+      "digital_human_rife_ensemble": true,
+      "digital_human_rife_clear_cache": 10,
+      "media_1": [
+        "1101",
+        0
+      ],
+      "media_2": [
+        "1102",
+        0
+      ],
+      "media_3": [
+        "1103",
+        0
+      ],
+      "media_type_1": "image",
+      "media_type_2": "image",
+      "media_type_3": "audio"
+    },
+    "_meta": {
+      "title": "AICG3D_H3"
+    }
+  },
+  "1027": {
+    "class_type": "AICG3D_H3Accel",
+    "inputs": {
+      "h3_bundle": [
+        "942",
+        0
+      ],
+      "注意力加速(Sage)": "Comfy Kitchen INT8",
+      "运动缓存(MotionCache)": true,
+      "MC复用阈值": 0.05,
+      "MC运动强度": 0.25,
+      "MC预热步数": 3,
+      "MC最大连跳": 1,
+      "MC起始%": 0.2,
+      "MC结束%": 0.8,
+      "MC采样间隔": 8
+    },
+    "_meta": {
+      "title": "AICG3D_H3Accel"
+    }
+  },
+  "1101": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "canvas-image-d4idD2nqlM7SL3ZDoQOG6.png",
+      "upload": "image"
+    },
+    "_meta": {
+      "title": "人物参考图"
+    }
+  },
+  "1102": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "canvas-image-FF5GDmGHpyxbWE9Q6D-P9-a944x6pcAh1e9qpxPUO3C.png",
+      "upload": "image"
+    },
+    "_meta": {
+      "title": "场景参考图"
+    }
+  },
+  "1103": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": "合肥话妈妈配音参考.wav"
+    },
+    "_meta": {
+      "title": "驱动音频"
+    }
+  }
+}

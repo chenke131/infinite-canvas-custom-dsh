@@ -1,0 +1,66 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.png"
+    },
+    "_meta": {
+      "title": "源图"
+    }
+  },
+  "2": {
+    "class_type": "KandinskyImageSRLoader",
+    "inputs": {
+      "model": "kandinsky-sr\\kandinsky_image_sr_2.0_int8_convrot.safetensors"
+    },
+    "_meta": {
+      "title": "ImageSR 2.0 模型"
+    }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "ae.safetensors"
+    },
+    "_meta": {
+      "title": "FLUX.1 VAE"
+    }
+  },
+  "4": {
+    "class_type": "KandinskyImageSRUpscale",
+    "inputs": {
+      "model": [
+        "2",
+        0
+      ],
+      "vae": [
+        "3",
+        0
+      ],
+      "image": [
+        "1",
+        0
+      ],
+      "scale": "4x",
+      "creativity": 4,
+      "tile_batch_size": 1,
+      "kernels": "fast"
+    },
+    "_meta": {
+      "title": "图像放大"
+    }
+  },
+  "5": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "4",
+        0
+      ],
+      "filename_prefix": "KandinskySR/Image"
+    },
+    "_meta": {
+      "title": "图像输出"
+    }
+  }
+}

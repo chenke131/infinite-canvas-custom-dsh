@@ -1,0 +1,62 @@
+{
+  "1": {
+    "class_type": "LoadVideo",
+    "inputs": {
+      "file": "placeholder.mp4"
+    },
+    "_meta": {
+      "title": "源视频"
+    }
+  },
+  "2": {
+    "class_type": "KandinskyVideoSRLoader",
+    "inputs": {
+      "dit": "kandinsky-sr\\kandinsky6_vsr_2.0_distilled2steps_int8_convrot.safetensors",
+      "kvae": "kandinsky-sr\\kandinsky_kvae_3d_2.0_t4s16_bf16.safetensors",
+      "upscaler_x2": "kandinsky-sr\\kandinsky6_sr_latent_upscaler_x2_bf16.safetensors",
+      "upscaler_x4": "kandinsky-sr\\kandinsky6_sr_latent_upscaler_x4_bf16.safetensors"
+    },
+    "_meta": {
+      "title": "VSR 2.0 模型"
+    }
+  },
+  "3": {
+    "class_type": "KandinskyVideoSRUpscale",
+    "inputs": {
+      "models": [
+        "2",
+        0
+      ],
+      "video": [
+        "1",
+        0
+      ],
+      "scale": "2x",
+      "seed": 42,
+      "overlap": 0.1,
+      "encoder": "auto",
+      "fps": 24,
+      "kernels": "fast",
+      "window_frames": 81,
+      "stitch": "latent"
+    },
+    "_meta": {
+      "title": "视频放大"
+    }
+  },
+  "4": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": [
+        "3",
+        0
+      ],
+      "filename_prefix": "video/KandinskySR",
+      "format": "auto",
+      "codec": "auto"
+    },
+    "_meta": {
+      "title": "视频输出"
+    }
+  }
+}

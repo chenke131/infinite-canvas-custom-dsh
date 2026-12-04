@@ -1,0 +1,41 @@
+{
+  "1": {
+    "class_type": "LoadVideo",
+    "inputs": {
+      "file": "placeholder.mp4"
+    },
+    "_meta": {
+      "title": "源视频"
+    }
+  },
+  "2": {
+    "class_type": "VideoUpscaleStream",
+    "inputs": {
+      "video": [
+        "1",
+        0
+      ],
+      "mode": "ai2x",
+      "height": 2160,
+      "crf": 19
+    },
+    "_meta": {
+      "title": "流式超分"
+    }
+  },
+  "3": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": [
+        "2",
+        0
+      ],
+      "filename_prefix": "video/esrgan-stream",
+      "format": "auto",
+      "codec": "auto"
+    },
+    "_meta": {
+      "title": "视频输出"
+    }
+  }
+}

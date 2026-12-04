@@ -1,0 +1,95 @@
+{
+  "29": {
+    "class_type": "DLSSNR_Image",
+    "inputs": {
+      "style": "Cinematic",
+      "preset": "Default",
+      "intensity": 1,
+      "local_structure": 1,
+      "local_tone": 0.65,
+      "skin": -1,
+      "global_tone": -1,
+      "detail": 1,
+      "color": 0.5,
+      "ui_correction": false,
+      "auto_mask": false,
+      "hdr": false,
+      "scale": 3,
+      "width": 0,
+      "adapter": 0,
+      "image": [
+        "34",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "DLSS5 图像超分"
+    }
+  },
+  "34": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.png"
+    },
+    "_meta": {
+      "title": "LoadImage"
+    }
+  },
+  "35": {
+    "class_type": "PreviewImage",
+    "inputs": {
+      "images": [
+        "29",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "PreviewImage"
+    }
+  },
+  "38": {
+    "class_type": "ImageConcatMulti",
+    "inputs": {
+      "inputcount": 2,
+      "direction": "right",
+      "match_image_size": true,
+      "Update inputs": null,
+      "image_1": [
+        "34",
+        0
+      ],
+      "image_2": [
+        "29",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "图像合并（多个）"
+    }
+  },
+  "39": {
+    "class_type": "PreviewImage",
+    "inputs": {
+      "images": [
+        "38",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "PreviewImage"
+    }
+  },
+  "5": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "29",
+        0
+      ],
+      "filename_prefix": "DLSS5/Image"
+    },
+    "_meta": {
+      "title": "保存超分图"
+    }
+  }
+}
