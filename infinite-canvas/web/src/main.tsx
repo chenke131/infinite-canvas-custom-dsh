@@ -9,10 +9,12 @@ import { AppProviders } from "@/components/layout/app-providers";
 import "@/i18n";
 import { initAnalytics } from "@/lib/analytics";
 import { startLocalSession } from "@/lib/local-session";
+import { ensurePromptCloudApi } from "@/lib/cloud-api-bootstrap";
 import { router } from "@/router";
 
 initAnalytics();
 startLocalSession();
+void ensurePromptCloudApi();
 
 document.body.style.fontFamily = '"SF Pro Display","SF Pro Text","PingFang SC","Microsoft YaHei","Helvetica Neue",sans-serif';
 

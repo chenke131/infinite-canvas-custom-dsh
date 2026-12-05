@@ -137,6 +137,8 @@ export type CanvasNodeMetadata = {
     bytes?: number;
     durationMs?: number;
     refsWarningDismissed?: boolean;
+    /** 提示词里直接提到设定卡名字时是否自动带上卡片内容（默认开，按节点可关） */
+    entityAutoRefs?: boolean;
     videoTaskId?: string;
     videoTaskProvider?: "openai" | "gemini";
     previewUrl?: string;

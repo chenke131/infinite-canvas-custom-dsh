@@ -11,6 +11,7 @@ import HomePage from "@/pages/home";
 import ImagePage from "@/pages/image";
 import NotFound from "@/pages/not-found";
 import PromptsPage from "@/pages/prompts";
+import StudioPage from "@/pages/studio";
 import VideoPage from "@/pages/video";
 
 export const router = createBrowserRouter([
@@ -29,6 +30,7 @@ export const router = createBrowserRouter([
             { path: "/prompts", element: RESTRICTED ? <NotFound /> : <PromptsPage /> },
             { path: "/canvas", element: <CanvasPage /> },
             { path: "/canvas/:id", element: <CanvasProjectPage /> },
+            { path: "/studio/:id", element: <StudioPage /> },
             { path: "/config", element: <ConfigPage /> },
         ],
     },

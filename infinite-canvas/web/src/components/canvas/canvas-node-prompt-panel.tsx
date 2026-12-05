@@ -24,6 +24,10 @@ import { PromptOptimizeOptions, type PromptOptimizeTarget } from "./prompt-optim
 import { abortCaptionJob, hasCaptionJob, registerCaptionJob, releaseCaptionJob } from "@/lib/canvas/caption-jobs";
 import { abortPromptOptimizeJob, hasPromptOptimizeJob, registerPromptOptimizeJob, releasePromptOptimizeJob } from "@/lib/canvas/prompt-optimize-jobs";
 import { usePromptCapabilities } from "@/hooks/use-prompt-capabilities";
+import { resolveEntityPrompt } from "@/lib/studio/entity-mentions";
+import type { StudioEntity } from "@/types/studio";
+import { STUDIO_ENTITY_KIND_LABEL } from "@/types/studio";
+import { createPortal } from "react-dom";
 
 export type CanvasNodeGenerationMode = CanvasGenerationMode;
 
@@ -35,6 +39,12 @@ type CanvasNodePromptPanelProps = {
     onGenerate: (nodeId: string, mode: CanvasNodeGenerationMode, prompt: string) => void;
     onStop: (nodeId: string) => void;
     mentionReferences?: CanvasResourceReference[];
+    /** 设定卡（角色/场景/道具）的 @ 引用条目，只进 @ 菜单，不自动拼进提示词 */
+    entityReferences?: CanvasResourceReference[];
+    /** 设定卡本体，生成时用来把 @名称 展开成卡片当前内容 */
+    entities?: StudioEntity[];
+    /** 设定卡主图（实体 id → 图片 URL），给 @ 引用显示小缩略图 */
+    entityThumbs?: Record<string, string>;
     nodes: CanvasNodeData[];
     connectedNodes?: CanvasNodeData[];
     onDisconnectReference?: (fromNodeId: string, toNodeId: string) => void;
@@ -46,7 +56,7 @@ type CanvasNodePromptPanelProps = {
     modeOverride?: CanvasNodeGenerationMode; // Plugin nodes set their generation type through useBuiltinPanel.mode.
 };
 
-export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, onConfigChange, onGenerate, onStop, mentionReferences = [], connectedNodes = [], onDisconnectReference, onStartReferenceSelection, onImageSettingsOpenChange, onOpenMaskEditor, onOpenOutpaintEditor, onOpenMossLayoutEditor, modeOverride }: CanvasNodePromptPanelProps) {
+export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, onConfigChange, onGenerate, onStop, mentionReferences = [], entityReferences = [], entities = [], entityThumbs = {}, connectedNodes = [], onDisconnectReference, onStartReferenceSelection, onImageSettingsOpenChange, onOpenMaskEditor, onOpenOutpaintEditor, onOpenMossLayoutEditor, modeOverride }: CanvasNodePromptPanelProps) {
     const { t } = useTranslation();
     const globalConfig = useEffectiveConfig();
     const openConfigDialog = useConfigStore((state) => state.openConfigDialog);
@@ -55,6 +65,8 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
     const theme = useCanvasTheme();
     const mode = modeOverride ?? defaultMode(node.type);
     const config = buildNodeConfig(globalConfig, node, mode);
+    // 正文直接提到设定卡名字时，默认自动把卡片内容带上；可在这个节点上关掉。
+    const entityAutoRefs = node.metadata?.entityAutoRefs !== false;
     const inheritedReferenceNodes = useMemo(() => {
         const references = node.metadata?.references || [];
         if (!references.length) return [];
@@ -246,8 +258,14 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
     }, [node.id, node.metadata?.refsWarningDismissed, onConfigChange, textVideoHasReferences]);
 
     const submit = () => {
-        const text = draft.trim();
-        if (!text || isRunning) return;
+        const raw = draft.trim();
+        if (!raw || isRunning) return;
+        // 设定卡在这里展开：@名称 原地展开；正文里直接提到的名字，卡片内容追加到末尾。
+        const expanded = resolveEntityPrompt(raw, entities, { auto: entityAutoRefs });
+        const text = expanded.text.trim();
+        if (expanded.unresolved.length) {
+            message.warning(`未找到设定卡：${expanded.unresolved.map((name) => `@${name}`).join("、")}`);
+        }
         if (textVideoHasReferences) {
             message.warning(t("canvas.promptPanel.videoTextRefsWarning"));
             return;
@@ -311,7 +329,7 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
     };
 
     const optimizePrompt = async (overrides?: { taskType?: PromptOptimizeMode; duration?: number; referenceNote?: string; includeSelf?: boolean }) => {
-        const text = draft.trim();
+        const text = resolveEntityPrompt(draft.trim(), entities, { auto: entityAutoRefs }).text.trim();
         if (!text || optimizeRunning) return;
         commitPrompt(draft);
         const defaults = optimizeDefaults();
@@ -330,7 +348,15 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
                 active: true,
             };
             selectedRefs = [selfRef, ...selectedRefs.filter((reference) => reference.nodeId !== node.id)].slice(0, Math.max(1, imageInputLimit ?? 8));
-            if (!referenceNote) referenceNote = "参考图片 1 张：<Picture 1> 为当前图片，提供人物/场景外观与构图锚点。";
+            // 自己插到首位后整组按新顺序重编号：否则原来那张「图片 1」变到第二位却仍叫图片 1，和 <Picture N> 全错位
+            selectedRefs = selectedRefs.map((reference, index) => (reference.kind === "image" ? { ...reference, label: t("canvas.composer.resources.image", { index: index + 1 }) } : reference));
+            if (!referenceNote) {
+                const imageCount = selectedRefs.filter((reference) => reference.kind === "image").length;
+                referenceNote =
+                    imageCount > 1
+                        ? `参考图片 ${imageCount} 张：<Picture 1> 为当前图片，其余按挂载顺序编号（<Picture 2> 起），提供人物/场景外观与构图锚点。`
+                        : "参考图片 1 张：<Picture 1> 为当前图片，提供人物/场景外观与构图锚点。";
+            }
         }
         const cloud = {
             baseUrl: (config.promptCloudBaseUrl || "").trim(),
@@ -502,6 +528,7 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
                 value={draft}
                 data-onboarding="prompt-input"
                 references={mentionReferences}
+                extraReferences={entityReferences}
                 highlightLabels
                 onChange={setDraft}
                 onBlur={() => commitPrompt()}
@@ -512,6 +539,7 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
                 style={{ background: "transparent", color: theme.node.text }}
                 placeholder={promptPlaceholder}
             />
+            <EntityMentionHint draft={draft} entities={entities} thumbs={entityThumbs} theme={theme} auto={entityAutoRefs} onToggleAuto={() => onConfigChange(node.id, { entityAutoRefs: !entityAutoRefs })} />
 
             {isImage ? (
                 <div className="mt-2 rounded-xl border px-2.5 py-1.5" style={{ borderColor: "#f59e0b66", background: "rgba(245,158,11,0.06)" }}>
@@ -811,6 +839,7 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
                     <CanvasResourceMentionTextarea
                         value={draft}
                         references={mentionReferences}
+                        extraReferences={entityReferences}
                         highlightLabels
                         onChange={setDraft}
                         onBlur={() => commitPrompt()}
@@ -821,9 +850,104 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
                         style={{ background: "transparent", borderColor: theme.toolbar.border, color: theme.node.text }}
                         placeholder={promptPlaceholder}
                     />
+                    <EntityMentionHint draft={draft} entities={entities} thumbs={entityThumbs} theme={theme} auto={entityAutoRefs} onToggleAuto={() => onConfigChange(node.id, { entityAutoRefs: !entityAutoRefs })} />
                 </div>
             </Modal>
         </div>
+    );
+}
+
+const ENTITY_KIND_TINT: Record<StudioEntity["kind"], string> = {
+    character: "#4f7cf7",
+    scene: "#17a2a2",
+    prop: "#d99a2b",
+};
+
+function EntityMentionHint({ draft, entities, thumbs, theme, auto, onToggleAuto }: { draft: string; entities: StudioEntity[]; thumbs: Record<string, string>; theme: ReturnType<typeof useCanvasTheme>; auto: boolean; onToggleAuto: () => void }) {
+    const result = useMemo(() => resolveEntityPrompt(draft, entities, { auto }), [draft, entities, auto]);
+    if (!entities.length) return null;
+    const injected = Math.max(0, result.text.trim().length - draft.trim().length);
+    const empty = !result.used.length && !result.auto.length && !result.unresolved.length;
+    return (
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-4">
+            {empty ? (
+                <span style={{ color: theme.node.faint }}>{auto ? "直接写「母亲」「院子」这样的名字，或输入 @，生成时自动带上设定卡内容" : "输入 @ 可引用设定卡（人物 / 场景 / 道具），生成时自动展开成卡片当前内容"}</span>
+            ) : (
+                <>
+                    <span style={{ color: theme.node.faint }}>已带上设定{injected > 0 ? `（展开 +${injected} 字）` : ""}</span>
+                    {result.used.map((entity) => (
+                        <EntityMentionChip key={`used-${entity.id}`} entity={entity} thumb={thumbs[entity.id]} theme={theme} />
+                    ))}
+                    {result.auto.map((entity) => (
+                        <EntityMentionChip key={`auto-${entity.id}`} entity={entity} thumb={thumbs[entity.id]} theme={theme} badge="自动" />
+                    ))}
+                    {result.unresolved.map((name) => (
+                        <span key={name} style={{ color: "#f59e0b" }}>
+                            @{name}（未找到设定卡）
+                        </span>
+                    ))}
+                </>
+            )}
+            <button
+                type="button"
+                onClick={onToggleAuto}
+                className="ml-auto shrink-0"
+                title="开启后，提示词里直接提到设定卡名字（或别名）就会自动带上卡片内容"
+                style={{ background: "transparent", border: "none", padding: 0, cursor: "pointer", fontSize: 11, color: auto ? theme.node.muted : theme.node.faint }}
+            >
+                自动识别：{auto ? "开" : "关"}
+            </button>
+        </div>
+    );
+}
+
+/** 引用小标签：带卡片主图缩略图，悬停弹出大图预览（角色可看服装/长相，场景可看环境）。 */
+function EntityMentionChip({ entity, thumb, theme, badge }: { entity: StudioEntity; thumb?: string; theme: ReturnType<typeof useCanvasTheme>; badge?: string }) {
+    const [anchor, setAnchor] = useState<DOMRect | null>(null);
+    const tint = ENTITY_KIND_TINT[entity.kind];
+    const cardWidth = 224;
+    const above = Boolean(anchor && anchor.top > 240);
+    return (
+        <span
+            className="inline-flex items-center gap-1 rounded-md border px-1 py-[1px] align-middle"
+            style={{ borderColor: `${tint}55`, background: `${tint}14`, cursor: "help" }}
+            onMouseEnter={(event) => setAnchor(event.currentTarget.getBoundingClientRect())}
+            onMouseLeave={() => setAnchor(null)}
+        >
+            {thumb ? <img src={thumb} alt="" className="size-4 shrink-0 rounded object-cover" /> : <span className="size-4 shrink-0 rounded" style={{ background: `${tint}44` }} />}
+            <span style={{ color: tint }}>@{entity.name}</span>
+            {badge ? (
+                <span className="shrink-0 rounded px-1 text-[9px] leading-[13px]" style={{ background: `${tint}22`, color: tint }}>
+                    {badge}
+                </span>
+            ) : null}
+            {anchor
+                ? createPortal(
+                      <div
+                          className="pointer-events-none fixed z-[130] overflow-hidden rounded-xl border shadow-2xl"
+                          style={{
+                              left: Math.min(Math.max(8, anchor.left), window.innerWidth - cardWidth - 8),
+                              top: above ? anchor.top - 6 : anchor.bottom + 6,
+                              transform: above ? "translateY(-100%)" : undefined,
+                              width: cardWidth,
+                              background: theme.toolbar.panel,
+                              borderColor: theme.toolbar.border,
+                              color: theme.node.text,
+                          }}
+                      >
+                          {thumb ? <img src={thumb} alt="" className="max-h-52 w-full object-contain" style={{ background: "rgba(0,0,0,0.28)" }} /> : null}
+                          <div className="flex items-center gap-1.5 px-2 py-1.5">
+                              <span className="shrink-0 rounded px-1 py-[1px] text-[10px]" style={{ background: `${tint}33`, color: tint }}>
+                                  {STUDIO_ENTITY_KIND_LABEL[entity.kind]}
+                              </span>
+                              <span className="truncate text-[11px]">{entity.name}</span>
+                          </div>
+                          {entity.prompt ? <div className="max-h-16 overflow-hidden px-2 pb-1.5 text-[10px] leading-4 opacity-60">{entity.prompt}</div> : null}
+                      </div>,
+                      document.body,
+                  )
+                : null}
+        </span>
     );
 }
 

@@ -79,3 +79,7 @@ __pycache__/
 
 # 本地流程记录文档
 /无限画布_*
+
+# 本机文本模型兜底（含 key，不入库）
+infinite-canvas/web/public/local-text-model.json
+infinite-canvas/web/dist/local-text-model.json

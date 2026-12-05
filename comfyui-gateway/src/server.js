@@ -1147,8 +1147,23 @@ export async function createGatewayApp(overrides = {}) {
     }
     const value = req.body && typeof req.body === "object" ? req.body : {};
     const providerFile = path.join(config.appRoot, "assistant", "agent-provider.json");
+    // 同一份配置再镜像到前端静态目录：浏览器换了（或用了内嵌预览面板）拿不到 localStorage 时，
+    // 前端还能从 /local-text-model.json 读到本机这套文本模型。
+    const mirrorFiles = [
+      path.join(config.appRoot, "infinite-canvas", "web", "public", "local-text-model.json"),
+      path.join(config.appRoot, "infinite-canvas", "web", "dist", "local-text-model.json"),
+    ];
+    const mirror = (text) => {
+      for (const target of mirrorFiles) {
+        try {
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, text, { encoding: "utf8", mode: 0o600 });
+        } catch {}
+      }
+    };
     if (value.clear === true) {
       fs.rmSync(providerFile, { force: true });
+      for (const target of mirrorFiles) fs.rmSync(target, { force: true });
       logger.info?.("Agent provider cleared");
       res.json({ ok: true, cleared: true });
       return;
@@ -1167,11 +1182,34 @@ export async function createGatewayApp(overrides = {}) {
     if (!apiKey) throw new HttpError("缺少 API Key", { status: 400, code: "provider_key_missing" });
     if (!model) throw new HttpError("缺少 API 模型", { status: 400, code: "provider_model_missing" });
     fs.mkdirSync(path.dirname(providerFile), { recursive: true });
+    const serialized = `${JSON.stringify({ baseUrl, apiKey, model, label, updatedAt: new Date().toISOString() }, null, 2)}\n`;
     const temp = `${providerFile}.${process.pid}.tmp`;
-    fs.writeFileSync(temp, `${JSON.stringify({ baseUrl, apiKey, model, label, updatedAt: new Date().toISOString() }, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+    fs.writeFileSync(temp, serialized, { encoding: "utf8", mode: 0o600 });
     fs.renameSync(temp, providerFile);
+    mirror(serialized);
     logger.info?.("Agent provider updated (key redacted)");
     res.json({ ok: true, model, label });
+  });
+
+  // 读本机已存的云端文本模型（仅本机）。前端在浏览器配置为空时用它兜底。
+  app.get("/v1/agent/provider", (req, res) => {
+    if (!isLoopbackPeer(req.socket.remoteAddress)) {
+      throw new HttpError("仅允许本机读取 Agent API", { status: 403, code: "provider_forbidden" });
+    }
+    const providerFile = path.join(config.appRoot, "assistant", "agent-provider.json");
+    try {
+      const saved = JSON.parse(fs.readFileSync(providerFile, "utf8")) || {};
+      res.json({
+        ok: true,
+        baseUrl: String(saved.baseUrl || ""),
+        apiKey: String(saved.apiKey || ""),
+        model: String(saved.model || ""),
+        label: String(saved.label || ""),
+        updatedAt: String(saved.updatedAt || ""),
+      });
+    } catch {
+      res.json({ ok: true, baseUrl: "", apiKey: "", model: "", label: "", updatedAt: "" });
+    }
   });
 
   app.get("/api/assistant/status", async (_req, res) => {
@@ -2099,6 +2137,88 @@ export async function createGatewayApp(overrides = {}) {
       throw error;
     } finally {
       abort.cleanup();
+    }
+  });
+
+  // 通用文本对话（OpenAI 兼容）：浏览器直连云端会被 CORS 挡死，统一由网关代发。
+  // Key 只随请求体过一手，网关不落盘。
+  app.post("/v1/text/chat", async (req, res) => {
+    const body = req.body || {};
+    let baseUrl = String(body.cloudBaseUrl || "").trim().replace(/\/+$/, "");
+    let apiKey = String(body.cloudApiKey || "").trim();
+    let model = String(body.cloudModel || "").trim();
+    // 前端没配文本模型时（本地模式下 textModel 被清空），退回本机已存的 Agent 云端配置
+    if (!baseUrl || !apiKey || !model) {
+      try {
+        const providerFile = path.join(config.appRoot, "assistant", "agent-provider.json");
+        const saved = JSON.parse(fs.readFileSync(providerFile, "utf8"));
+        if (!baseUrl && saved.baseUrl) baseUrl = String(saved.baseUrl).trim().replace(/\/+$/, "");
+        if (!apiKey && saved.apiKey) apiKey = String(saved.apiKey).trim();
+        if (!model && saved.model) model = String(saved.model).trim();
+      } catch {}
+    }
+    const messages = Array.isArray(body.messages) ? body.messages : [];
+    if (!baseUrl || !apiKey || !model) {
+      throw new HttpError("文本模型未配置：本地 ComfyUI 网关没有 chat 接口。请到「设置 → 渠道」加一个云端渠道（如电信 xing4.1-preview，Base URL 填 https://api-maas.teleai.com.cn/v1），或先在 Agent 里填一次云端 API", { status: 400, code: "text_not_configured" });
+    }
+    if (!messages.length) throw new HttpError("缺少 messages", { status: 400, code: "missing_messages" });
+    const endpoint = /\/v\d+$/i.test(baseUrl) ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error("文本模型请求超时")), 180000);
+    try {
+      const send = async (payload) => {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+        const text = await response.text();
+        let data = null;
+        try {
+          data = text ? JSON.parse(text) : null;
+        } catch {
+          data = null;
+        }
+        return { response, text, data };
+      };
+      const basePayload = {
+        model,
+        messages,
+        stream: false,
+        temperature: Number(body.temperature ?? 0.3),
+        max_tokens: Number(body.maxTokens ?? 8192),
+        ...(body.extraBody && typeof body.extraBody === "object" ? body.extraBody : {}),
+      };
+      // 思考型模型（如电信 xing4.1）会把预算全花在 reasoning_content 上，正文变空串；
+      // 传 enableThinking:false 显式关掉。部分厂商不认这个字段会回 400，那就去掉再试一次。
+      const wantsNoThinking = body.enableThinking === false;
+      let { response, text, data } = await send(wantsNoThinking ? { ...basePayload, enable_thinking: false } : basePayload);
+      if (!response.ok && wantsNoThinking && response.status === 400) {
+        ({ response, text, data } = await send(basePayload));
+      }
+      if (!response.ok) {
+        throw new HttpError(`文本模型返回 ${response.status}：${data?.error?.message || data?.message || text.slice(0, 300)}`, { status: 502, code: "text_upstream_error" });
+      }
+      const choice = data?.choices?.[0] || {};
+      const content = choice?.message?.content ?? choice?.text ?? "";
+      const plain = typeof content === "string" ? content : JSON.stringify(content);
+      const finishReason = choice?.finish_reason || "";
+      const reasoning = choice?.message?.reasoning_content || "";
+      // 模型决定调用工具时，正文本来就是空的——这不是失败，要把 tool_calls 原样交回前端
+      const toolCalls = Array.isArray(choice?.message?.tool_calls) && choice.message.tool_calls.length
+        ? choice.message.tool_calls
+        : null;
+      if (!plain.trim() && !toolCalls) {
+        // 常见原因：思考型模型把 max_tokens 全用在 reasoning 上，正文被截断成空串
+        const hint = reasoning
+          ? `模型只输出了思考过程（${String(reasoning).length} 字），正文为空（finish_reason=${finishReason}）。请调大 maxTokens，或关掉思考（enableThinking: false）。`
+          : `模型返回空内容（finish_reason=${finishReason}）。`;
+        throw new HttpError(hint, { status: 502, code: "text_empty_content" });
+      }
+      res.json({ ok: true, content: plain, finishReason, toolCalls, reasoningChars: String(reasoning).length });
+    } finally {
+      clearTimeout(timer);
     }
   });
 

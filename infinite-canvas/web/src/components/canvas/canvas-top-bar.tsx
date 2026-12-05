@@ -34,6 +34,7 @@ export function CanvasTopBar({
     compactAgentStatus,
     onToggleAgent,
     onOpenGuide,
+    onOpenStudio,
 }: {
     title: string;
     titleDraft: string;
@@ -57,6 +58,7 @@ export function CanvasTopBar({
     compactAgentStatus: { connected: boolean; enabled: boolean; activity: string };
     onToggleAgent: () => void;
     onOpenGuide: () => void;
+    onOpenStudio?: () => void;
 }) {
     const colorTheme = useThemeStore((state) => state.theme);
     const { t } = useTranslation();
@@ -139,6 +141,17 @@ export function CanvasTopBar({
                             </button>
                         )}
                     </div>
+                    {onOpenStudio ? (
+                        <button
+                            type="button"
+                            onClick={onOpenStudio}
+                            className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] transition hover:bg-black/5 dark:hover:bg-white/10"
+                            style={{ color: theme.node.muted, border: `1px solid ${theme.node.stroke}` }}
+                            title="进入剧集工作台：剧本 / 设定 / 分镜"
+                        >
+                            剧集工作台
+                        </button>
+                    ) : null}
                     {!LOCAL_ONLY ? <CompactAgentStatus status={compactAgentStatus} onClick={onToggleAgent} /> : null}
                 </div>
 

@@ -334,13 +334,19 @@ export default {
         },
         videoFrames: { first: "Capture first frame", last: "Capture last frame", current: "Capture current frame", firstTitle: "{{name}} first frame", lastTitle: "{{name}} last frame", currentTitle: "{{name}} current frame", captured: "Image node created", failed: "Could not capture this frame. Try again." },
         sidePanel: {
-            canvas: "Canvas", workflows: "Workflows", assets: "Assets", freeCards: "Archived", prompts: "Prompt Library", resize: "Resize left panel", elements: "Canvas elements", select: "Select", searchNodes: "Search nodes", focusNode: "Focus node", preview: "Large preview", batchToggle: "Show/hide {{count}} images", viewList: "Switch to list", viewGrid: "Switch to thumbnails", noNodes: "No nodes on this canvas", clearAll: "Clear all", selected: "{{count}} selected", exporting: "Exporting selected elements…", exportName: "canvas-elements-{{count}}", exported: "Exported {{count}} elements", exportFailed: "Export failed. Try again.",
+            canvas: "Canvas", shots: "Shots", workflows: "Workflows", assets: "Assets", freeCards: "Archived", prompts: "Prompt Library", resize: "Resize left panel", elements: "Canvas elements", select: "Select", searchNodes: "Search nodes", focusNode: "Focus node", preview: "Large preview", batchToggle: "Show/hide {{count}} images", viewList: "Switch to list", viewGrid: "Switch to thumbnails", noNodes: "No nodes on this canvas", clearAll: "Clear all", selected: "{{count}} selected", exporting: "Exporting selected elements…", exportName: "canvas-elements-{{count}}", exported: "Exported {{count}} elements", exportFailed: "Export failed. Try again.",
             addingAssets: "Adding assets…", addedAssets: "Added {{count}} assets", mediaOnly: "Only image and video files are supported", addFailed: "Failed to add assets. Try again.", searchAssets: "Search assets", add: "Add", noAssets: "No assets", inserted: "Insert into canvas", removeAssetTitle: "Remove this asset?", remove: "Remove", removeAsset: "Remove asset", assetRemoved: "Asset removed", removeAssetFailed: "Failed to remove the asset. Try again.",
             searchPrompts: "Search prompts", noPrompts: "No prompts", promptCopied: "Prompt copied", copyFailed: "Copy failed", loadFailedRetry: "Load failed. Click to retry.", noMatchingPrompts: "No matching prompts", sourceEmpty: "No prompts from this source", viewDetails: "View details",
             filter: { image: "Image", video: "Video", text: "Text", audio: "Audio", config: "Configuration", freeCard: "Free card", group: "Group" },
             freeCardsEmpty: "No archived free cards yet", freeCardsHint: "Archive a free card to show it here", addFreeCard: "Add to canvas", freeCardsRefresh: "Refresh free cards", freeCardsLoadFailed: "Failed to load free cards",
             deleteFreeCard: "Delete free card", deleteFreeCardTitle: "Delete \"{{name}}\"?", deleteFreeCardDescription: "Only removes the library entry. The ComfyUI source workflow and canvas cards are not deleted.", freeCardDeleted: "\"{{name}}\" deleted", freeCardDeleteFailed: "Failed to delete free card",
             renameFreeCard: "Rename free card", saveFreeCardName: "Save name", freeCardRenamed: "Renamed to \"{{name}}\"", freeCardRenameFailed: "Failed to rename free card",
+        },
+        shots: {
+            title: "Shots", search: "Search shot or prompt", clearFilter: "Clear status filter",
+            empty: "No image or video nodes on this canvas yet", noMatch: "No shots match the filter",
+            hint: "Read-only view · click to focus a node",
+            status: { pending: "Pending", running: "Running", done: "Done", failed: "Failed" },
         },
         workflowLibrary: {
             search: "Search workflows", refresh: "Refresh workflows", loadFailed: "Failed to load workflows", empty: "No workflows yet — import one", noMatch: "No matching workflows",

@@ -16,13 +16,15 @@ type MentionState = {
 type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value"> & {
     value: string;
     references: CanvasResourceReference[];
+    /** 只进 @ 菜单与高亮、不参与自动拼提示词的引用（如设定卡） */
+    extraReferences?: CanvasResourceReference[];
     onChange: (value: string) => void;
     onSubmit?: () => void;
     containerClassName?: string;
     highlightLabels?: boolean;
 };
 
-export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function CanvasResourceMentionTextarea({ value, references, onChange, onSubmit, onKeyDown, className, containerClassName, style, highlightLabels = true, ...props }, forwardedRef) {
+export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function CanvasResourceMentionTextarea({ value, references, extraReferences = [], onChange, onSubmit, onKeyDown, className, containerClassName, style, highlightLabels = true, ...props }, forwardedRef) {
     const theme = useCanvasTheme();
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -30,14 +32,15 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     const [activeIndex, setActiveIndex] = useState(0);
     const [hasSelection, setHasSelection] = useState(false);
     const [focused, setFocused] = useState(false);
+    const allReferences = useMemo(() => (extraReferences.length ? [...references, ...extraReferences] : references), [extraReferences, references]);
     const candidates = useMemo(() => {
         if (!mention) return [];
         const query = mention.query.trim().toLowerCase();
-        const activeReferences = references.filter((item) => item.active);
+        const activeReferences = allReferences.filter((item) => item.active);
         if (!query) return activeReferences;
         return activeReferences.filter((item) => `${item.label} ${item.title} ${item.kind} ${item.text || ""}`.toLowerCase().includes(query));
-    }, [mention, references]);
-    const activeLabels = useMemo(() => (highlightLabels ? Array.from(new Set(references.filter((item) => item.active).map((item) => item.label))).sort((a, b) => b.length - a.length) : []), [highlightLabels, references]);
+    }, [mention, allReferences]);
+    const activeLabels = useMemo(() => (highlightLabels ? Array.from(new Set(allReferences.filter((item) => item.active).map((item) => item.label))).sort((a, b) => b.length - a.length) : []), [highlightLabels, allReferences]);
 
     const updateValue = (next: string, selectionStart?: number) => {
         onChange(next);
@@ -56,7 +59,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     const syncMention = (nextValue: string, cursor: number) => {
         const prefix = nextValue.slice(0, cursor);
         const match = /(^|[^\w@])@([^\s@]*)$/.exec(prefix);
-        if (!match || !references.some((item) => item.active)) {
+        if (!match || !allReferences.some((item) => item.active)) {
             closeMention();
             return;
         }
@@ -310,7 +313,8 @@ function MentionMenu({ textarea, caretIndex, references, activeIndex, theme, onS
                     <ReferencePreview reference={reference} />
                     <span className="min-w-0 flex-1">
                         <span className="block font-medium">{reference.label}</span>
-                        <span className="block truncate opacity-65">{reference.text || reference.title}</span>
+                        {/* 设定卡的 text 是整段展开内容，菜单里只显示「类型·名称」更清爽 */}
+                        <span className="block truncate opacity-65">{reference.id.startsWith("studio:") ? reference.title : reference.text || reference.title}</span>
                     </span>
                 </button>
             ))}
@@ -320,8 +324,9 @@ function MentionMenu({ textarea, caretIndex, references, activeIndex, theme, onS
 }
 
 function ReferencePreview({ reference }: { reference: CanvasResourceReference }) {
-    if (reference.kind === "image" && reference.previewUrl) return <img src={reference.previewUrl} alt="" className="size-9 rounded-md object-cover" />;
     if (reference.kind === "video" && reference.previewUrl) return <video src={reference.previewUrl} className="size-9 rounded-md bg-black object-cover" muted preload="metadata" />;
+    // 设定卡是文本类引用，但带主图时也要显示缩略图（角色看长相、场景看环境）
+    if (reference.previewUrl && reference.kind !== "audio") return <img src={reference.previewUrl} alt="" className="size-9 rounded-md object-cover" />;
     const Icon = reference.kind === "audio" ? Music2 : reference.kind === "video" ? Video : reference.kind === "image" ? ImageIcon : FileText;
     return (
         <span className="grid size-9 shrink-0 place-items-center rounded-md bg-black/10">

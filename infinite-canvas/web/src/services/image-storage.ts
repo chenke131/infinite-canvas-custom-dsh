@@ -274,10 +274,17 @@ export async function cleanupUnusedImages(usedData: CleanupUsedData) {
     await Promise.all([deleteStoredImages(unused.filter((key) => !latestUsedKeys.has(key))), ...orphanPreviews.filter((key) => !latestUsedKeys.has(key)).map(deleteImagePreview)]);
 }
 
+/** 存档里可能携带图片键的字段名。少写一个，那个字段的图就会被当成无主文件清掉。 */
+const IMAGE_KEY_FIELDS = ["storageKey", "coverImage", "previewStorageKey", "imageKey"] as const;
+
 export function collectImageStorageKeys(value: unknown, keys = new Set<string>()) {
     if (!value || typeof value !== "object") return keys;
-    if ("storageKey" in value && typeof value.storageKey === "string" && value.storageKey.startsWith("image:")) keys.add(value.storageKey);
-    Object.values(value).forEach((item) => (Array.isArray(item) ? item.forEach((child) => collectImageStorageKeys(child, keys)) : collectImageStorageKeys(item, keys)));
+    const record = value as Record<string, unknown>;
+    for (const field of IMAGE_KEY_FIELDS) {
+        const raw = record[field];
+        if (typeof raw === "string" && raw.startsWith("image:")) keys.add(raw);
+    }
+    Object.values(record).forEach((item) => (Array.isArray(item) ? item.forEach((child) => collectImageStorageKeys(child, keys)) : collectImageStorageKeys(item, keys)));
     return keys;
 }
 

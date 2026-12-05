@@ -61,6 +61,9 @@ import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useAgentBridge } from "@/pages/canvas/hooks/use-agent-bridge";
 import { usePluginHost } from "@/pages/canvas/hooks/use-plugin-host";
 import { buildNodeMentionReferences, getGroupResourceNodes, isCanvasReferenceNode, resolveCanvasBaseImage, type CanvasBaseImage, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { buildEntityMentionReferences, resolveEntityPrompt } from "@/lib/studio/entity-mentions";
+import { useEntityThumbs } from "@/lib/studio/studio-entity-images";
+import type { StudioEntity } from "@/types/studio";
 import { dedupeReferenceImages } from "@/lib/canvas/reference-dedupe";
 import { DRAFT_REFERENCE_MAX, prepareDraftReferenceImages } from "@/lib/canvas/draft-references";
 import { exportCanvasProjects } from "@/lib/canvas/canvas-export";
@@ -150,6 +153,7 @@ const VIDEO_NODE_MAX_WIDTH = 420;
 const VIDEO_NODE_MAX_HEIGHT = 420;
 // Stable empty reference array prevents `... || []` from invalidating CanvasNode's React.memo on every render.
 const EMPTY_REFERENCES: CanvasResourceReference[] = [];
+const EMPTY_ENTITIES: StudioEntity[] = [];
 const CONNECTION_HANDLE_HIT_RADIUS = 40;
 const CONNECTION_NODE_HIT_PADDING = 32;
 const NODE_STATUS_IDLE = "idle" as const;
@@ -258,6 +262,12 @@ function InfiniteCanvasPage() {
     const renameProject = useCanvasStore((state) => state.renameProject);
     const deleteProjects = useCanvasStore((state) => state.deleteProjects);
     const currentProject = useCanvasStore((state) => state.projects.find((project) => project.id === projectId));
+    // 设定卡：@ 菜单条目 + 生成时展开用的卡片本体，跟着项目存档走
+    const studioEntities = currentProject?.studio?.entities || EMPTY_ENTITIES;
+    const studioEntityThumbs = useEntityThumbs(studioEntities);
+    const studioEntityReferences = useMemo(() => buildEntityMentionReferences(studioEntities, studioEntityThumbs), [studioEntities, studioEntityThumbs]);
+    const studioEntitiesRef = useRef(studioEntities);
+    studioEntitiesRef.current = studioEntities;
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const [nodes, setNodes] = useState<CanvasNodeData[]>([]);
     const [connections, setConnections] = useState<CanvasConnection[]>([]);
@@ -3582,6 +3592,9 @@ function InfiniteCanvasPage() {
     const handleGenerateNode = useCallback(
         async (nodeId: string, mode: CanvasNodeGenerationMode, prompt: string) => {
             const sourceNode = nodesRef.current.find((node) => node.id === nodeId);
+            // 生成总入口统一展开设定卡：面板、节点快捷运行、插件面板都走这里，改卡片即全同步。
+            // @名称 原地展开；正文里直接提到的名字，卡片内容追加到末尾（节点可关）。
+            prompt = resolveEntityPrompt(prompt, studioEntitiesRef.current, { auto: sourceNode?.metadata?.entityAutoRefs !== false }).text;
             const generationConfig = buildGenerationConfig(effectiveConfig, sourceNode, mode);
             // 图片节点面板里的「负面提示词」存在 metadata.negativePrompt，随请求透传给网关注入负向节点。
             const negativePrompt = String(sourceNode?.metadata?.negativePrompt || "").trim() || undefined;
@@ -4665,6 +4678,9 @@ function InfiniteCanvasPage() {
                     nodes={nodes}
                     isRunning={hasActiveGeneration(panelNode.id)}
                     mentionReferences={mentionReferencesByNodeId.get(panelNode.id) || EMPTY_REFERENCES}
+                    entityReferences={studioEntityReferences}
+                    entities={studioEntities}
+                    entityThumbs={studioEntityThumbs}
                     connectedNodes={connectedNodesByNodeId.get(panelNode.id) || []}
                     onPromptChange={handleNodePromptChange}
                     onConfigChange={handleConfigNodeChange}
@@ -4682,7 +4698,7 @@ function InfiniteCanvasPage() {
                     }}
                 />
             ),
-        [configInputsById, confirmStopGeneration, connectedNodesByNodeId, disconnectNodeReference, generateFreeCard, handleConfigNodeChange, handleGenerateNode, handleNodePromptChange, hasActiveGeneration, mentionReferencesByNodeId, nodes, renderPluginPanel, startNodeReferenceSelection],
+        [configInputsById, confirmStopGeneration, connectedNodesByNodeId, disconnectNodeReference, generateFreeCard, handleConfigNodeChange, handleGenerateNode, handleNodePromptChange, hasActiveGeneration, mentionReferencesByNodeId, nodes, renderPluginPanel, startNodeReferenceSelection, studioEntities, studioEntityReferences, studioEntityThumbs],
     );
 
     const renderNodeContentPanel = useCallback(
@@ -4771,6 +4787,7 @@ function InfiniteCanvasPage() {
                     compactAgentStatus={{ connected: localAgentConnected, enabled: localAgentEnabled, activity: localAgentActivity }}
                     onToggleAgent={toggleAgentPanel}
                     onOpenGuide={() => setOnboardingOpen(true)}
+                    onOpenStudio={currentProject ? () => navigate(`/studio/${currentProject.id}`) : undefined}
                 />
 
                 <CanvasGenerationTimer startedAt={generationStartedAt} />

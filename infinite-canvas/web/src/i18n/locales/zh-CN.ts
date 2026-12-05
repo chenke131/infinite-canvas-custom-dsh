@@ -334,13 +334,19 @@ export default {
         },
         videoFrames: { first: "截取首帧", last: "截取尾帧", current: "截取当前帧", firstTitle: "{{name}} 首帧", lastTitle: "{{name}} 尾帧", currentTitle: "{{name}} 当前帧", captured: "已生成图片节点", failed: "无法截取该画面，请重试" },
         sidePanel: {
-            canvas: "画布", workflows: "工作流", assets: "资产", freeCards: "归档", prompts: "提示词库", resize: "调整左侧面板宽度", elements: "画布元素", select: "选择", searchNodes: "搜索节点", focusNode: "定位到节点", preview: "放大预览", batchToggle: "展开/收起 {{count}} 张图片", viewList: "切换为列表", viewGrid: "切换为缩略图", noNodes: "画布暂无节点", clearAll: "取消全选", selected: "已选 {{count}}", exporting: "正在导出选中元素…", exportName: "画布元素-{{count}}个", exported: "已导出 {{count}} 个元素", exportFailed: "导出失败，请重试",
+            canvas: "画布", shots: "镜头表", workflows: "工作流", assets: "资产", freeCards: "归档", prompts: "提示词库", resize: "调整左侧面板宽度", elements: "画布元素", select: "选择", searchNodes: "搜索节点", focusNode: "定位到节点", preview: "放大预览", batchToggle: "展开/收起 {{count}} 张图片", viewList: "切换为列表", viewGrid: "切换为缩略图", noNodes: "画布暂无节点", clearAll: "取消全选", selected: "已选 {{count}}", exporting: "正在导出选中元素…", exportName: "画布元素-{{count}}个", exported: "已导出 {{count}} 个元素", exportFailed: "导出失败，请重试",
             addingAssets: "正在添加资产…", addedAssets: "已添加 {{count}} 个资产", mediaOnly: "仅支持图片或视频文件", addFailed: "添加失败，请重试", searchAssets: "搜索资产", add: "添加", noAssets: "暂无资产", inserted: "插入画布", removeAssetTitle: "移除该资产？", remove: "移除", removeAsset: "移除资产", assetRemoved: "资产已移除", removeAssetFailed: "移除资产失败，请重试",
             searchPrompts: "搜索提示词", noPrompts: "暂无提示词", promptCopied: "已复制提示词", copyFailed: "复制失败", loadFailedRetry: "加载失败，点击重试", noMatchingPrompts: "无匹配提示词", sourceEmpty: "该来源暂无提示词", viewDetails: "查看详情",
             filter: { image: "图片", video: "视频", text: "文本", audio: "音频", config: "配置", freeCard: "自由卡片", group: "分组" },
             freeCardsEmpty: "还没有归档的自由卡片", freeCardsHint: "在自由卡片里点「归档」后会出现在这里", addFreeCard: "添加到画布", freeCardsRefresh: "刷新自由卡片", freeCardsLoadFailed: "读取自由卡片失败",
             deleteFreeCard: "删除自由卡片", deleteFreeCardTitle: "删除「{{name}}」？", deleteFreeCardDescription: "只删除自由卡片库条目，不会删除 ComfyUI 源工作流或画布上的卡片。", freeCardDeleted: "已删除「{{name}}」", freeCardDeleteFailed: "删除自由卡片失败",
             renameFreeCard: "重命名自由卡片", saveFreeCardName: "保存名称", freeCardRenamed: "已重命名为「{{name}}」", freeCardRenameFailed: "重命名自由卡片失败",
+        },
+        shots: {
+            title: "镜头表", search: "搜索镜头 / 提示词", clearFilter: "清除状态筛选",
+            empty: "画布上还没有图片或视频节点", noMatch: "没有符合条件的镜头",
+            hint: "只读视图 · 点击定位到节点",
+            status: { pending: "未生成", running: "生成中", done: "已生成", failed: "失败" },
         },
         workflowLibrary: {
             search: "搜索工作流", refresh: "刷新工作流", loadFailed: "读取工作流失败", empty: "还没有工作流，先导入一个", noMatch: "没有匹配的工作流",

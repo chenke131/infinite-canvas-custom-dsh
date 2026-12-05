@@ -68,10 +68,17 @@ export async function cleanupUnusedMedia(usedData: CleanupUsedData) {
     await deleteStoredMedia(unused.filter((key) => !latestUsedKeys.has(key)));
 }
 
+/** 存档里可能携带媒体键的字段名。漏一个，那个字段的音频/视频就会被当无主文件清掉。 */
+const MEDIA_KEY_FIELDS = ["storageKey", "voiceKey", "audioKey", "mediaKey"] as const;
+
 export function collectMediaStorageKeys(value: unknown, keys = new Set<string>()) {
     if (!value || typeof value !== "object") return keys;
-    if ("storageKey" in value && typeof value.storageKey === "string" && value.storageKey.includes(":")) keys.add(value.storageKey);
-    Object.values(value).forEach((item) => (Array.isArray(item) ? item.forEach((child) => collectMediaStorageKeys(child, keys)) : collectMediaStorageKeys(item, keys)));
+    const record = value as Record<string, unknown>;
+    for (const field of MEDIA_KEY_FIELDS) {
+        const raw = record[field];
+        if (typeof raw === "string" && raw.includes(":")) keys.add(raw);
+    }
+    Object.values(record).forEach((item) => (Array.isArray(item) ? item.forEach((child) => collectMediaStorageKeys(child, keys)) : collectMediaStorageKeys(item, keys)));
     return keys;
 }
 

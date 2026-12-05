@@ -6,6 +6,7 @@ import { nanoid } from "nanoid";
 import i18n from "@/i18n";
 import { isLocalGatewayUrl, LOCAL_GATEWAY_BASE_URL, LOCAL_GATEWAY_CHANNEL_ID, LOCAL_GATEWAY_MODELS, LOCAL_GATEWAY_MODEL_VALUES, LOCAL_ONLY } from "@/constant/app-mode";
 import { clearAgentProvider, syncAgentProvider } from "@/services/api/agent-provider";
+import { readLocalCloudProvider } from "@/lib/local-provider";
 import { normalizeProgressRingSkin, type ProgressRingSkinId } from "@/lib/canvas/progress-ring-skins";
 
 export type ApiCallFormat = "openai" | "gemini";
@@ -241,6 +242,8 @@ type ConfigStore = {
     updateConfig: <K extends keyof AiConfig>(key: K, value: AiConfig[K]) => void;
     setLocalGatewaySync: (patch: Partial<LocalGatewaySyncStatus>) => void;
     addPromptCloudApi: (input: Omit<PromptCloudApi, "id">) => string;
+    /** 本机已存过云端配置时，自动补进当前浏览器（换浏览器/内嵌面板配置为空时用） */
+    syncPromptCloudApiFromLocal: () => Promise<boolean>;
     updatePromptCloudApi: (id: string, patch: Partial<Omit<PromptCloudApi, "id">>) => void;
     removePromptCloudApi: (id: string) => void;
     selectPromptCloudApi: (id: string) => void;
@@ -472,6 +475,27 @@ export const useConfigStore = create<ConfigStore>()(
                     return { config: { ...state.config, ...promptCloudMirror(apis, keepActive ? String(state.config.promptCloudApiId) : api.id) } };
                 });
                 return api.id;
+            },
+            syncPromptCloudApiFromLocal: async () => {
+                const state = get();
+                if (activePromptCloudApi(state.config)) return false;
+                const local = await readLocalCloudProvider();
+                if (!local) return false;
+                const same = (state.config.promptCloudApis || []).find(
+                    (api) => api.baseUrl.replace(/\/+$/, "") === local.baseUrl.replace(/\/+$/, "") && api.model === local.model,
+                );
+                if (same) {
+                    if (!same.apiKey) state.updatePromptCloudApi(same.id, { apiKey: local.apiKey });
+                    state.selectPromptCloudApi(same.id);
+                    return true;
+                }
+                state.addPromptCloudApi({
+                    name: local.name || suggestPromptCloudApiName(local.baseUrl, local.model),
+                    baseUrl: local.baseUrl,
+                    apiKey: local.apiKey,
+                    model: local.model,
+                });
+                return true;
             },
             updatePromptCloudApi: (id, patch) =>
                 set((state) => {

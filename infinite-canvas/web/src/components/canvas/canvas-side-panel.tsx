@@ -25,13 +25,14 @@ import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import type { StyleRecipe } from "@/stores/use-style-recipe-store";
 
 import type { InsertAssetPayload } from "./asset-picker-modal";
+import { CanvasShotsBoard } from "./canvas-shots-board";
 import { CanvasStyleRecipesTab } from "./canvas-style-recipes-tab";
 import { CanvasWorkflowLibraryTab } from "./canvas-workflow-library-tab";
 
 const PANEL_MOTION_SECONDS = CANVAS_SIDE_PANEL_MOTION_MS / 1000;
 const PANEL_EASE = [0.22, 1, 0.36, 1] as const;
 
-type PanelTab = "canvas" | "workflows" | "assets" | "free" | "prompts" | "styles";
+type PanelTab = "canvas" | "shots" | "workflows" | "assets" | "free" | "prompts" | "styles";
 
 type Props = {
     nodes: CanvasNodeData[];
@@ -114,6 +115,7 @@ export function CanvasSidePanel({ nodes, selectedNodeIds, onFocusNode, onPreview
             >
                 <div className="flex items-center gap-3 overflow-x-auto px-4 pt-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     <TabButton label={t("canvas.sidePanel.canvas")} active={tab === "canvas"} theme={theme} onClick={() => setTab("canvas")} />
+                    <TabButton label={t("canvas.sidePanel.shots")} active={tab === "shots"} theme={theme} onClick={() => setTab("shots")} />
                     <TabButton label={t("canvas.sidePanel.workflows")} active={tab === "workflows"} theme={theme} onClick={() => setTab("workflows")} />
                     <TabButton label={t("canvas.sidePanel.assets")} active={tab === "assets"} theme={theme} onClick={() => setTab("assets")} />
                     {RESTRICTED ? <TabButton label={t("canvas.sidePanel.freeCards")} active={tab === "free"} theme={theme} onClick={() => setTab("free")} /> : null}
@@ -123,6 +125,8 @@ export function CanvasSidePanel({ nodes, selectedNodeIds, onFocusNode, onPreview
                 <div className="mt-2 min-h-0 flex-1 overflow-hidden">
                     {tab === "canvas" ? (
                         <CanvasNodesTab nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={onFocusNode} onPreviewNode={onPreviewNode} onPreviewImage={onPreviewImage} onHoverNode={onHoverNode} onHoverImage={onHoverImage} theme={theme} />
+                    ) : tab === "shots" ? (
+                        <CanvasShotsBoard nodes={nodes} onFocusNode={onFocusNode} theme={theme} />
                     ) : tab === "workflows" ? (
                         <CanvasWorkflowLibraryTab theme={theme} onAdd={onAddFreeCard} />
                     ) : tab === "assets" ? (
