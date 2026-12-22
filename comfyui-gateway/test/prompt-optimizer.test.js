@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,6 +59,58 @@ test("local H3 optimize keeps all full-reference sections", async () => {
     assert.match(result.prompt, /retention_analysis:/);
     assert.match(result.prompt, /detailed_description:/);
     assert.doesNotMatch(result.prompt, /思考过程/);
+});
+
+test("local H3 sanitizer strips Shot1 timestamp, Chinese notes, and tail residual", async () => {
+    const RAW = `subject_definitions:
+<Subject 1> is the young woman in <Picture 1>.
+
+summary:
+[reference generation] A woman sits on a suspended platform.
+
+retention_analysis:
+<Subject 1> (appears in [Shot 1]): fully_preserved - her dress is retained.
+
+detailed_description:
+[Shot 1] At 00:00.000, the shot cuts to an extreme wide shot. <Subject 1> stands by the railing（不在画面中，不对应任何参考图）. She calls <d>[Chinese] 小姐（等我）！</d>
+
+overall_soundscape:
+High-altitude wind.
+
+non_diegetic_music:
+N/A
+
+■ 场景：悬空云台
+【分镜 1｜0–6 秒】
+焦段：18mm
+光圈：f/8`;
+    const optimizer = createPromptOptimizer({
+        config: { rootDir },
+        comfy: {
+            submit: async () => ({ promptId: "test-prompt" }),
+            history: async () => ({ status: { completed: true }, outputs: { "4": { text: [RAW] } } }),
+        },
+        logger: null,
+    });
+    const result = await optimizer.optimize({
+        prompt: "女子坐在悬空云台边",
+        mode: "全参考模式(Reference to Video)",
+        duration: 5,
+        engine: "local",
+    });
+    // Shot 1 时间戳与错误切镜短语剥除
+    assert.doesNotMatch(result.prompt, /00:00\.000/);
+    assert.doesNotMatch(result.prompt, /\[Shot 1\][^\n]*cuts to/);
+    // 全角中文括号批注剥除；台词块内的全角括号与半角受控标签保留
+    assert.doesNotMatch(result.prompt, /不在画面中/);
+    assert.match(result.prompt, /<d>\[Chinese\] 小姐（等我）！<\/d>/);
+    assert.match(result.prompt, /\(appears in \[Shot 1\]\)/);
+    // 尾部中文分镜原稿残留截断，配乐段保留
+    assert.doesNotMatch(result.prompt, /■ 场景/);
+    assert.doesNotMatch(result.prompt, /焦段：18mm/);
+    assert.doesNotMatch(result.prompt, /光圈：f\/8/);
+    assert.match(result.prompt, /non_diegetic_music:/);
+    assert.match(result.prompt, /N\/A/);
 });
 
 test("cloud H3 optimize uses the full-reference prompt for reference mode", async () => {
@@ -271,7 +324,7 @@ test("cloud H3 fixes missing speaker ids and off-screen markers", async () => {
         assert.ok(captured, "cloud request was not captured");
         assert.match(result.prompt, /老头儿\s*\(S2\)/);
         assert.match(result.prompt, /男人声音\s*\(S1\) off-screen/);
-        assert.match(result.prompt, /不在画面中，不对应任何参考图/);
+        assert.doesNotMatch(result.prompt, /不在画面中|not in any reference picture/);
         assert.ok(result.speakerTags.fixed >= 3, JSON.stringify(result.speakerTags));
         assert.equal(result.speakerTags.issues.length, 0);
     } finally {
@@ -300,8 +353,8 @@ test("local H3 passes the English language directive to the workflow", async () 
         engine: "local",
     });
     assert.ok(submitted, "workflow was not submitted");
-    assert.match(submitted["3"].inputs["系统提示词"], /Write every field body in English/);
-    assert.match(submitted["3"].inputs["系统提示词"], /Chinese dialogue stays Chinese/);
+    assert.match(submitted["3"].inputs["system_prompt"], /Write every field body in English/);
+    assert.match(submitted["3"].inputs["system_prompt"], /Chinese dialogue stays Chinese/);
 });
 
 
@@ -411,13 +464,13 @@ test("local caption applies explicit model aliases before submitting", async () 
         ],
         modelAliasFor: (classType, input, value) => {
             if (classType !== "llama_cpp_model_loader") return "";
-            if (input === "model" && value === "Qwen3.5-9B-Q4_K_M.gguf") return "Qwen3.5-9B-Q6_K.gguf";
-            if (input === "mmproj" && value === "mmproj-BF16.gguf") return "mmproj-Custom-BF16.gguf";
+            if (input === "model" && value === "Qwen3.5-9B-Q6_K.gguf") return "Qwen3.5-9B-Alias-Q8.gguf";
+            if (input === "mmproj" && value === "Qwen3.5-9B-mmproj-BF16.gguf") return "mmproj-Custom-BF16.gguf";
             return "";
         },
     });
     await optimizer.captionImage({ uploadedImages: [{ name: "cat.png" }] });
-    assert.equal(submitted["2"].inputs.model, "Qwen3.5-9B-Q6_K.gguf");
+    assert.equal(submitted["2"].inputs.model, "Qwen3.5-9B-Alias-Q8.gguf");
     assert.equal(submitted["2"].inputs.mmproj, "mmproj-Custom-BF16.gguf");
 });
 
@@ -439,13 +492,13 @@ test("local image optimize applies aliases for the Qwen PE loader inputs", async
         ],
         modelAliasFor: (classType, input, value) => {
             if (classType !== "TE_Qwen_Image_2_1_Prompt_Enhancer") return "";
-            if (input === "主模型" && value === "Qwen3.5-9B-Q4_K_M.gguf") return "Qwen3.5-9B-Q6_K.gguf";
-            if (input === "mmproj" && value === "mmproj-BF16.gguf") return "mmproj-Custom-BF16.gguf";
+            if (input === "主模型" && value === "Qwen3.5-9B-Q6_K.gguf") return "Qwen3.5-9B-Alias-Q8.gguf";
+            if (input === "mmproj" && value === "Qwen3.5-9B-mmproj-BF16.gguf") return "mmproj-Custom-BF16.gguf";
             return "";
         },
     });
     await optimizer.optimizeImage({ prompt: "a bookstore", engine: "local" });
-    assert.equal(submitted["1"].inputs["主模型"], "Qwen3.5-9B-Q6_K.gguf");
+    assert.equal(submitted["1"].inputs["主模型"], "Qwen3.5-9B-Alias-Q8.gguf");
     assert.equal(submitted["1"].inputs.mmproj, "mmproj-Custom-BF16.gguf");
 });
 
@@ -463,6 +516,8 @@ test("templates stay untouched when no alias function is provided", async () => 
         logger: null,
     });
     await optimizer.captionImage({ uploadedImages: [{ name: "cat.png" }] });
-    assert.equal(submitted["2"].inputs.model, "Qwen3.5-9B-Q4_K_M.gguf");
-    assert.equal(submitted["2"].inputs.mmproj, "mmproj-BF16.gguf");
+    // 「无别名函数时不改模板」——直接与模板文件当前值比对，模板换模型不需要回头改测试
+    const template = JSON.parse(fs.readFileSync(path.join(rootDir, "prompts", "image-caption.json"), "utf8"));
+    assert.equal(submitted["2"].inputs.model, template["2"].inputs.model);
+    assert.equal(submitted["2"].inputs.mmproj, template["2"].inputs.mmproj);
 });

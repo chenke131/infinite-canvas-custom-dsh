@@ -74,6 +74,38 @@ function stripReasoning(text) {
   return kept.join("\n").trim();
 }
 
+const DIALOGUE_RE = /<d(?:\s[^>]*)?>[\s\S]*?<\/d>/gi;
+const QUOTE_RE = /["“][^"”\n]*["”]/g;
+
+function protectSpans(text) {
+  const spans = [];
+  let out = String(text || "");
+  const replacer = (match) => { spans.push(match); return `[[P${spans.length - 1}]]`; };
+  out = out.replace(DIALOGUE_RE, replacer).replace(QUOTE_RE, replacer);
+  return { out, spans };
+}
+
+function restoreSpans(text, spans) {
+  return String(text || "").replace(/\[\[P(\d+)\]\]/g, (_match, index) => spans[Number(index)] || "");
+}
+
+// 以 non_diegetic_music 为最后一段：保留该段及其配乐值，遇到中文分镜/原稿抬头（■、【、焦段、光圈、场景等）即判残留截断
+const MUSIC_RESIDUAL_RE = /^\s*(?:■|【|焦段|光圈|场景|人物|光线|色调|镜头|画面|站位|轴线|─{3,})/;
+function truncateAfterMusic(text) {
+  const out = String(text || "");
+  const musicMatch = out.match(/^non_diegetic_music\s*:/im);
+  if (!musicMatch) return out;
+  const start = musicMatch.index;
+  const tail = out.slice(start).split(/\r?\n/);
+  const kept = [tail[0]];
+  for (let i = 1; i < tail.length; i += 1) {
+    const line = tail[i];
+    if (MUSIC_RESIDUAL_RE.test(line)) break;
+    kept.push(line);
+  }
+  return out.slice(0, start) + kept.join("\n");
+}
+
 function sanitizeH3Prompt(text) {
   let out = stripReasoning(text);
   const reference = out.search(/subject_definitions\s*:/i);
@@ -86,6 +118,14 @@ function sanitizeH3Prompt(text) {
   }
   out = out.replace(/\n{2,}(?:思考过程|分析|推理|解释|备注|说明)\s*[:：][\s\S]*$/i, "");
   out = out.replace(/^(最终提示词|输出结果|输出|结果|Prompt)\s*[:：]\s*/i, "");
+  // 1) 截断 non_diegetic_music 之后残留的输入原稿/分镜稿
+  out = truncateAfterMusic(out);
+  // 2) 第一镜不带时间戳：只剥除后接 At 时间戳的 [Shot 1] 及其错误切镜短语，retention 等其余 [Shot 1] 不动，Shot 2 起不动
+  out = out.replace(/\[Shot 1\]\s+At\s+\d{2}:\d{2}\.\d{3},?\s*(?:the\s+(?:shot|camera)\s+(?:cuts|transitions|changes|switches)\s+to\s*)?/gi, "[Shot 1] ");
+  // 3) 剥除正文残留的全角中文括号批注；台词块 <d> 与引号画面文字先保护再还原，半角受控标签括号不动
+  const protectedSpans = protectSpans(out);
+  const stripped = protectedSpans.out.replace(/（[^（）]*[\u4e00-\u9fa5][^（）]*）\s*/g, "");
+  out = restoreSpans(stripped, protectedSpans.spans);
   return out.trim();
 }
 
@@ -153,6 +193,7 @@ function loadH3SkillFiles() {
       skill: fs.readFileSync(path.join(H3_SKILL_DIR, "SKILL.md"), "utf8").trim(),
       base: fs.readFileSync(path.join(H3_SKILL_DIR, "references", "base-en.txt"), "utf8").trim(),
       reference: fs.readFileSync(path.join(H3_SKILL_DIR, "references", "ref-en.txt"), "utf8").trim(),
+      guideZh: fs.readFileSync(path.join(H3_SKILL_DIR, "references", "guide-zh.txt"), "utf8").trim(),
     };
   } catch (error) {
     h3SkillFiles = { error };
@@ -171,14 +212,23 @@ function h3LanguageDirective(language) {
   return "字段正文全部使用中文（覆盖 skill 默认英文）；台词、旁白、歌词保留原文语言（中文仍为中文）；官方字段名保留英文。";
 }
 
+// 本地小模型会被 skill 文档里 "Write rewrite sections in English" 的英文范例带跑。
+// 语言指令必须写进 system 层、且明确声明覆盖 skill 默认，否则选中文仍出英文。
+function h3SystemLanguageOverride(language) {
+  if (normalizePromptLanguage(language) === "en") {
+    return `${h3LanguageDirective("en")} This is the highest-priority language requirement and overrides any other language instruction in the skill documentation above.`;
+  }
+  return "本次任务的输出语言为中文：所有字段正文一律中文书写，这是最高优先级要求，明确覆盖上文 skill 文档中的 \"Write rewrite sections in English\" 及其英文范例；台词、旁白、歌词与画面可见文字保留原文语言（中文仍为中文）；官方字段名、段落名、[Shot N]、时间戳、<Subject N>、<Picture N>、(Sx)、<d>[Language]...</d> 等受控格式保留英文原样。不要因为 skill 范例是英文就把正文写成英文。";
+}
+
 function h3OutputContract(taskType) {
   if (/Reference to Video|Ref2VA/i.test(String(taskType || ""))) {
-    return "必须严格按系统提示词输出 Ref2VA 六段式，顺序固定且段名保留英文：subject_definitions、summary、retention_analysis、detailed_description、overall_soundscape、non_diegetic_music。retention_analysis 只放保留关系，不得混进 subject_definitions；summary 只写任务类型与参考关系，不得写台词；detailed_description 开头先用一两句英文写风格，再写 [Shot 1]；从 [Shot 2] 起用 [Shot N] At 00:XX.XXX, the shot cuts to...；有台词时说话人写成 <Subject N> (Sx)，台词只放在 <d>[Language] ...</d> 内。";
+    return "必须严格按系统提示词输出 Ref2VA 六段式，顺序固定且段名保留英文：subject_definitions、summary、retention_analysis、detailed_description、overall_soundscape、non_diegetic_music。retention_analysis 只放保留关系，不得混进 subject_definitions；summary 只写任务类型与参考关系，不得写台词；detailed_description 开头先用一两句英文写风格，再写 [Shot 1]；[Shot 1] 不带任何时间戳，从 [Shot 2] 起才用 [Shot N] At 00:XX.XXX, the shot cuts to...；只有本段入画过的主体才建 <Subject N>，纯画外、本段始终不可见的发声者不建 Subject、不编 Sx，只用稳定声音描述并标 off-screen 与声音来向；有台词时说话人写成 <Subject N> (Sx)，台词只放在 <d>[Language] ...</d> 内；正文到 non_diegetic_music 即止，不附输入原稿、分镜稿或中文批注。";
   }
   return "必须严格按系统提示词输出基础模式三字段，顺序固定且字段名保留英文：integrated_multimodal_description、overall_soundscape、non_diegetic_music。integrated_multimodal_description 按镜头顺序写完整视听时间线；有台词时说话人写成 (Sx)，台词只放在 <d>[Language] ...</d> 内。";
 }
 
-function buildLocalH3System(taskType) {
+function buildLocalH3System(taskType, language) {
   const files = loadH3SkillFiles();
   if (files.error) {
     throw new PromptOptimizeError("H3 提示词 Skill 文件缺失，请检查 comfyui-gateway/prompts/skills/h3-prompt-writing", {
@@ -186,8 +236,12 @@ function buildLocalH3System(taskType) {
       code: "missing_h3_skill",
     });
   }
-  const guide = /Reference to Video|Ref2VA/i.test(String(taskType || "")) ? files.reference : files.base;
-  return `你是 MiniMax H3 官方提示词改写器。请严格按下面的官方规范，把用户需求改写成可直接投喂 H3 的最终提示词。\n\n${guide}\n\n硬性要求：只输出最终提示词正文；不要输出思考过程、分析、推理、解释、Markdown 代码块、前后缀或自我说明。字段名、段落名、[Shot N]、At 00:XX.XXX, the shot cuts to、<Subject N>、<Picture N>、(Sx)、<d>[Language]...</d> 等受控格式必须保留英文原样。`;
+  // 中文模式加载纯中文规则骨架（含全部结构/标签规则，但无英文范例正文），
+  // 从根源上避免本地模型被大段英文范例带跑；英文模式仍加载官方英文范例。
+  const isZh = normalizePromptLanguage(language) === "zh";
+  const isRef = /Reference to Video|Ref2VA/i.test(String(taskType || ""));
+  const guide = isZh ? files.guideZh : isRef ? `${files.base}\n\n${files.reference}` : files.base;
+  return `你是 MiniMax H3 官方提示词改写器。请严格按下面的官方规范，把用户需求改写成可直接投喂 H3 的最终提示词。\n\n${guide}\n\n硬性要求：只输出最终提示词正文；不要输出思考过程、分析、推理、解释、Markdown 代码块、前后缀或自我说明。字段名、段落名、[Shot N]、At 00:XX.XXX, the shot cuts to、<Subject N>、<Picture N>、(Sx)、<d>[Language]...</d> 等受控格式必须保留英文原样。\n\n${h3SystemLanguageOverride(language)}`;
 }
 
 function buildCloudH3System(mode, duration, language) {
@@ -214,11 +268,22 @@ const CLOUD_IMAGE_SYSTEM_PROMPT = `你是 AI 生图提示词专家。请把用�
 要求：主体明确，构图、镜头、光线、材质与风格具体；保留用户的主体和意图，不要编造品牌或画面文字；图生图时说明需要保留与需要改变的部分；输出语言与“输出语言”字段一致。`;
 
 function cloudContent(data) {
-  const content = data?.choices?.[0]?.message?.content;
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content.map((part) => (typeof part === "string" ? part : part?.text || "")).join("");
-  }
+  const message = data?.choices?.[0]?.message || {};
+  const pickText = (value) => {
+    if (typeof value === "string") return value;
+    if (Array.isArray(value)) {
+      return value.map((part) => (typeof part === "string" ? part : part?.text || "")).join("");
+    }
+    return "";
+  };
+  const content = pickText(message.content);
+  if (content.trim()) return content;
+  // 思考模型（如 xing4.1-preview）常把最终正文写进 reasoning_content，正式 content 留空。
+  // 只有当 reasoning_content 里确认含有 H3 正文段名时才取用：sanitizeH3Prompt 会从段名处截断、
+  // 自动丢掉开头的 hmm/Option A 等思考独白；没有段名则宁可不返回，也绝不把纯思考独白吐给前端。
+  const reasoning = pickText(message.reasoning_content || message.reasoning || message.reasoningContent);
+  const H3_BODY_RE = /subject_definitions\s*:|integrated_multimodal_description\s*:|overall_soundscape\s*:|non_diegetic_music\s*:/i;
+  if (H3_BODY_RE.test(reasoning)) return reasoning;
   return "";
 }
 
@@ -250,7 +315,7 @@ function assertCloudBaseUrl(raw) {
   return url.toString();
 }
 
-async function cloudChat({ system, userText, images = [], cloud = {}, signal, temperature = 0.6, maxTokens = 4096 }) {
+async function cloudChat({ system, userText, images = [], cloud = {}, signal, temperature = 0.6, maxTokens = 8192 }) {
   const baseUrl = String(cloud.baseUrl || "").trim();
   const apiKey = String(cloud.apiKey || "").trim();
   const model = String(cloud.model || "").trim();
@@ -270,19 +335,23 @@ async function cloudChat({ system, userText, images = [], cloud = {}, signal, te
     else signal.addEventListener("abort", onAbort, { once: true });
   }
   const started = Date.now();
-  const post = async (requestTemperature) => {
+  const post = async (requestTemperature, useThinking = true) => {
+    const payload = {
+      model,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: userContent },
+      ],
+      temperature: requestTemperature,
+      max_tokens: maxTokens,
+    };
+    // 方舟 Seed 等深度思考模型默认开思考，思维链会漏进正文；请求里关闭思考。
+    // 不认识该字段的渠道在重试时去掉。
+    if (useThinking) payload.thinking = { type: "disabled" };
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: userContent },
-        ],
-        temperature: requestTemperature,
-        max_tokens: maxTokens,
-      }),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
     const text = await response.text();
@@ -295,12 +364,21 @@ async function cloudChat({ system, userText, images = [], cloud = {}, signal, te
     return { response, text, data };
   };
   try {
-    let { response, text, data } = await post(temperature);
+    let useThinking = true;
+    let { response, text, data } = await post(temperature, useThinking);
     if (!response.ok && temperature !== 1) {
       const message = data?.error?.message || data?.message || text || "";
       // Kimi 等思考模型只接受 temperature=1；按报错重试一次，不维护模型名白名单。
       if (/invalid temperature|only\s+1\s+is\s+allowed|temperature.*not\s+supported/i.test(String(message))) {
-        ({ response, text, data } = await post(1));
+        ({ response, text, data } = await post(1, useThinking));
+      }
+    }
+    // 上游不支持 thinking 字段（400 未知/额外参数）：去掉该字段再发一次。
+    if (!response.ok) {
+      const message = data?.error?.message || data?.message || text || "";
+      if (/thinking|reasoning_effort|unsupported (parameter|field)|unknown (parameter|field)|extra (parameter|field)|additional property/i.test(String(message))) {
+        useThinking = false;
+        ({ response, text, data } = await post(temperature, useThinking));
       }
     }
     if (!response.ok) {
@@ -445,8 +523,12 @@ export function createPromptOptimizer({ config, comfy, logger, modelAliasFor = n
         if (index === 0) workflow["3"].inputs["images"] = [nodeId, 0];
       });
     }
-    workflow["3"].inputs["system_prompt"] = buildLocalH3System(taskType);
-    workflow["3"].inputs["custom_prompt"] = `用户需求：${text}\n任务类型：${taskType}\n目标时长：${optimizeSeconds} 秒\n参考素材说明：${String(referenceNote || "无")}\n${h3LanguageDirective(outputLanguage)}\n${h3OutputContract(taskType)}\n只输出最终 H3 提示词正文，不要输出思考过程、分析、推理、解释、Markdown 代码块、前后缀或自我说明。`;
+    // ComfyUI 的 llama_cpp_instruct_adv 节点用 system 内容是否相等来判断是否复用缓存：
+    // 内容相同且 save_states=false 时，它把 messages 置空且不注入 system 消息，
+    // 导致语言/格式指令在第二次及之后的请求里完全不进模型。追加每次唯一的 token 强制重新注入。
+    const systemPrompt = buildLocalH3System(taskType, outputLanguage);
+    workflow["3"].inputs["system_prompt"] = `${systemPrompt}\n\n[request-token: ${Date.now()}-${Math.random().toString(36).slice(2, 10)}]`;
+    workflow["3"].inputs["custom_prompt"] = `${h3LanguageDirective(outputLanguage)}\n用户需求：${text}\n任务类型：${taskType}\n目标时长：${optimizeSeconds} 秒\n参考素材说明：${String(referenceNote || "无")}\n${h3OutputContract(taskType)}\n只输出最终 H3 提示词正文，不要输出思考过程、分析、推理、解释、Markdown 代码块、前后缀或自我说明。`;
 
     const started = Date.now();
     const submitted = await comfy.submit(withAliases(workflow), { signal });

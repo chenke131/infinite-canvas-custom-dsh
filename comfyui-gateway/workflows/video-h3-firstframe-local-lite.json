@@ -138,9 +138,9 @@
     "inputs": {
       "prompt": "",
       "width": 768,
-      "height": 432,
+      "height": 416,
       "length": 73,
-      "task_type": "Ref2VA",
+      "task_type": "I2VA",
       "audio_mode": "native",
       "audio_denoise_strength": 1,
       "add_source_as_reference": false,

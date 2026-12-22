@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 import type { CanvasExportAsset, CanvasExportFile } from "@/types/canvas-export";
+import { collectProjectStorageKeys } from "@/lib/canvas/project-references";
 
 type CanvasImportDependencies = {
     importProject: (project: Partial<CanvasProject>) => string;
@@ -15,9 +16,17 @@ type CanvasImportDependencies = {
 type PreparedImport = {
     project: CanvasProject;
     files: Array<CanvasExportAsset & { blob: Blob }>;
+    /** 项目引用了、但包里没有对应文件（导出时已缺失）——允许导入，汇总提示 */
+    missingRefs: string[];
 };
 
-export async function importCanvasProjects(zip: Map<string, Blob>, dependencies: CanvasImportDependencies) {
+export type CanvasImportResult = {
+    importedIds: string[];
+    /** 导出时就已经缺失、无法随包带走的引用（换环境后这些成片/图片会显示为空） */
+    missingAtExport: string[];
+};
+
+export async function importCanvasProjects(zip: Map<string, Blob>, dependencies: CanvasImportDependencies): Promise<CanvasImportResult> {
     const projectFile = zip.get("projects.json");
     if (!projectFile) throw new Error("Missing projects.json");
     const data = parseCanvasExport(await projectFile.text());
@@ -36,7 +45,8 @@ export async function importCanvasProjects(zip: Map<string, Blob>, dependencies:
             }
         }
         for (const item of prepared) importedIds.push(dependencies.importProject(item.project));
-        return importedIds;
+        const missingAtExport = [...new Set([...prepared.flatMap((item) => item.missingRefs), ...(data.referenceChecks || []).flatMap((record) => record?.missing || [])])];
+        return { importedIds, missingAtExport };
     } catch (error) {
         if (importedIds.length) {
             try {
@@ -60,7 +70,7 @@ function parseCanvasExport(text: string): CanvasExportFile {
 }
 
 function prepareProject(project: CanvasProject, files: CanvasExportAsset[], zip: Map<string, Blob>): PreparedImport {
-    const referencedKeys = collectStorageKeys(project);
+    const referencedKeys = collectProjectStorageKeys(project);
     const keys = new Map<string, string>();
     const preparedFiles = files.map((file) => {
         if (!file || typeof file.storageKey !== "string" || !file.storageKey.includes(":") || typeof file.path !== "string") throw new Error("Invalid canvas media");
@@ -73,20 +83,24 @@ function prepareProject(project: CanvasProject, files: CanvasExportAsset[], zip:
         const blob = (archived.type ? archived : archived.slice(0, archived.size, file.mimeType)) as Blob;
         return { ...file, storageKey, blob };
     });
-    if (referencedKeys.some((key) => !keys.has(key))) throw new Error("Canvas project references missing media");
-    return { project: remapStorageKeys(project, keys), files: preparedFiles };
+    // 引用了但包里没有：不在导出时就缺失（换环境后这些成片会显示为空）。
+    // 允许导入并回到 UI 提示，绝不静默——但要区分：包内声明了路径却找不到文件仍是硬错误（见上方 archived 检查）。
+    const missingRefs = referencedKeys.filter((key) => !keys.has(key));
+    return { project: remapStorageKeys(project, keys), files: preparedFiles, missingRefs };
 }
+
+/** 把所有存本地键的字段都重映射到新键：不止 storageKey，还有 videoUrl / images[] / 音频键等 */
+const STORAGE_VALUE_FIELDS = new Set(["storageKey", "videoUrl", "videoKey", "audioUrl", "audioKey", "voiceKey", "mediaKey", "previewStorageKey", "coverImage", "imageKey"]);
 
 function remapStorageKeys<T>(value: T, keys: Map<string, string>): T {
     if (typeof value === "string") return (keys.get(value) || value) as T;
     if (Array.isArray(value)) return value.map((item) => remapStorageKeys(item, keys)) as T;
     if (!value || typeof value !== "object") return value;
-    return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, key === "storageKey" && typeof child === "string" ? keys.get(child) || child : remapStorageKeys(child, keys)])) as T;
-}
-
-function collectStorageKeys(value: unknown, keys = new Set<string>()) {
-    if (!value || typeof value !== "object") return [...keys];
-    if ("storageKey" in value && typeof value.storageKey === "string" && value.storageKey.includes(":")) keys.add(value.storageKey);
-    Object.values(value).forEach((item) => collectStorageKeys(item, keys));
-    return [...keys];
+    return Object.fromEntries(
+        Object.entries(value).map(([key, child]) => {
+            if (STORAGE_VALUE_FIELDS.has(key) && typeof child === "string") return [key, keys.get(child) || child];
+            if (key === "images" && Array.isArray(child)) return [key, child.map((item) => (typeof item === "string" ? keys.get(item) || item : remapStorageKeys(item, keys)))];
+            return [key, remapStorageKeys(child, keys)];
+        }),
+    ) as T;
 }

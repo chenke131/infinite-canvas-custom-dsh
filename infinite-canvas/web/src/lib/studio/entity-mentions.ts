@@ -42,6 +42,17 @@ export function entityMentionNames(entity: StudioEntity): string[] {
 
 const LATIN_NAME = /^[A-Za-z0-9][A-Za-z0-9 .'’_-]*$/;
 
+const LATIN_LETTER = /[A-Za-z]/;
+
+/**
+ * 别名里有没有拉丁字母写法（英文名／拼音）。
+ * 下游出词正文是英文，人物/场景只能靠拉丁别名把 <Subject N> 对回卡片；
+ * 纯中文别名在英文定义行里一个字符都对不上，送画布会被身份闸拦住。
+ */
+export function hasLatinAlias(aliases: Array<string | undefined | null>): boolean {
+    return (aliases || []).some((item) => LATIN_LETTER.test(String(item || "")));
+}
+
 function escapeRegExp(value: string) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -58,16 +69,44 @@ function textHasName(text: string, name: string) {
     return text.replace(/\s+/g, "").includes(raw.replace(/\s+/g, ""));
 }
 
-/** 卡片展开成的提示词块：类型 + 名称 + 提示词 + 结构化字段 */
+/**
+ * 纯工序/台账栏：记的是「这段出现在哪、成套图齐不齐」，不是画面事实。
+ * @ 展开时带进生成提示词只会挤掉真正的描述（H3 会把它当画面内容读）。
+ * 「剧情物状态档案」是 02 表 ① 区「被使用的」——动作链物件的初始位置与状态，属于画面事实，必须带出去，
+ * 否则视频生成阶段 H3 不知道铲子、鸡蛋、面糊盆一开始放在哪，只能随机现造。
+ */
+const ARCHIVE_ONLY_LABELS = new Set(["出现段落", "成套图档案", "色彩纪律"]);
+
+/** 卡片展开成的提示词块：类型 + 名称 + 提示词 + 结构化字段（台账栏不进） */
 export function entityMentionBlock(entity: StudioEntity) {
     const parts = [entity.prompt.trim() || entity.name];
-    const fields = entity.fields.filter((field) => field.label.trim() && field.value.trim()).map((field) => `${field.label.trim()}：${field.value.trim()}`);
+    const fields = entity.fields
+        .filter((field) => field.label.trim() && field.value.trim() && !ARCHIVE_ONLY_LABELS.has(field.label.trim()))
+        .map((field) => `${field.label.trim()}：${field.value.trim()}`);
     if (fields.length) parts.push(fields.join("；"));
     return `【${STUDIO_ENTITY_KIND_LABEL[entity.kind]}·${entity.name}】${parts.join("；")}`;
 }
 
-/** 把提示词里的 @名称 换成卡片当前内容。找不到的 @ 原样保留，交给用户自己判断。 */
-export function expandEntityMentions(prompt: string, entities: StudioEntity[]): EntityMentionResult {
+const ENTITY_BLOCK_RE = /\n*【(人物|场景|道具)·/;
+
+/**
+ * 把误混进正文的卡片块（【人物·阿星】…）切掉。
+ * 卡片块只该在「显式 @」那一刻临时拼上，绝不能存进正文：
+ * 一旦存进去，它就会被复制到画布节点、直出请求、下一段出词里，H3 收到的提示词一半是资料卡，
+ * 还会覆盖正文的人物设定——正文写 small and stooped 的老头，末尾的【人物·壮汉】把画面改成了壮汉。
+ * 只在正文本身成立（六段式或韦斯 SCENE CONTEXT 骨架）时才切，避免误伤本来就有【】的文本。
+ */
+export function stripEntityBlocks(text: string): string {
+    const raw = String(text || "");
+    const hit = raw.search(ENTITY_BLOCK_RE);
+    if (hit < 0) return raw;
+    const head = raw.slice(0, hit).trimEnd();
+    if (head.length < 200) return raw;
+    if (!/(subject_definitions|detailed_description|overall_soundscape|SCENE CONTEXT|LOCATION MAP|ACTIVE REFERENCES|ACTION TIMING)/i.test(head)) return raw;
+    return head;
+}
+
+/** 把提示词里的 @名称 换成卡片当前内容。找不到的 @ 原样保留，交给用户自己判断。 */export function expandEntityMentions(prompt: string, entities: StudioEntity[]): EntityMentionResult {
     const source = String(prompt || "");
     if (!source || !entities.length) return { text: source, used: [], unresolved: [] };
 

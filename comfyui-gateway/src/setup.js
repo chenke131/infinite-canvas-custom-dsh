@@ -261,6 +261,8 @@ export function createSetupManager({ config, registry, comfy, logger, mainModelF
 
     function isSkippedComfyWorkflow(name) {
         const base = path.basename(String(name || ""), path.extname(String(name || "")));
+        // 备份工作流：覆盖 xxx.bak-firstframe-205 这类 bak 夹在文件名中段的命名。
+        if (/[-.]bak(?:[-.]|$)/i.test(base)) return true;
         return /(?:^|[-_.\s])(draft|test|tmp|temp|copy|bak|backup|副本|测试)(?:[-_.\s]?\d+)?$/i.test(base) || /^(draft|test|tmp|temp)[-_.\s]/i.test(base);
     }
 

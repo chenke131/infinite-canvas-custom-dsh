@@ -12,9 +12,9 @@ non_diegetic_music: N/A`;
 test("ensureSpeakerTags adds S2 and off-screen markers", () => {
   const result = ensureSpeakerTags(PROMPT);
   assert.match(result.prompt, /老头儿 \(S2\)/);
-  assert.match(result.prompt, /声音 \(S1\) off-screen（不在画面中，不对应任何参考图）/);
+  assert.match(result.prompt, /声音 \(S1\) off-screen/);
   assert.match(result.prompt, /同一个男人 \(S1\) off-screen/);
-  assert.equal((result.prompt.match(/不在画面中/g) || []).length, 1);
+  assert.doesNotMatch(result.prompt, /不在画面中|not in any reference picture/);
   assert.equal(result.issues.length, 0);
   assert.ok(result.fixed >= 3);
 });
@@ -46,7 +46,7 @@ test("ensureSpeakerTags supports English off-screen speakers", () => {
   const result = ensureSpeakerTags(prompt);
   assert.match(result.prompt, /A man \(S1\) off-screen/);
   assert.match(result.prompt, /old man \(S2\)/);
-  assert.match(result.prompt, /not in any reference picture/);
+  assert.doesNotMatch(result.prompt, /not in any reference picture/);
 });
 
 test("ensureSpeakerTags leaves prompts without dialogue unchanged", () => {
@@ -54,4 +54,12 @@ test("ensureSpeakerTags leaves prompts without dialogue unchanged", () => {
   const result = ensureSpeakerTags(prompt);
   assert.equal(result.prompt, prompt);
   assert.equal(result.fixed, 0);
+});
+
+test("ensureSpeakerTags tags the off-screen voice, not the silent on-screen character", () => {
+  const prompt = `integrated_multimodal_description: [Shot 1] The tiny figure becomes slightly clearer, revealing a woman leaning against the railing. [Shot 4] At 00:13.000, an off-screen voice calls from the right distance: <d>[Chinese] 小姐——！</d>. <Subject 1>'s eyelashes twitch slightly.\n\noverall_soundscape: High-altitude wind.\n\nnon_diegetic_music: N/A`;
+  const result = ensureSpeakerTags(prompt);
+  assert.match(result.prompt, /off-screen voice \(S1\)/);
+  assert.doesNotMatch(result.prompt, /woman \(S\d/);
+  assert.equal(result.fixed, 1);
 });

@@ -1381,6 +1381,30 @@ export async function createGatewayApp(overrides = {}) {
     });
   });
 
+  // 断点续跑：列出失败/被重启打断、仍保留原始请求的任务。
+  app.get("/api/tasks/retryable", (_req, res) => {
+    res.json({ tasks: tasks.retryableTasks() });
+  });
+
+  // 取某个任务的原始请求快照：prompt / 参数 / 参考文件名；needReupload 为 true 时参考文件要重新挂。
+  app.get("/api/tasks/:id/retry-info", (req, res) => {
+    const info = tasks.retryInfoOf(req.params.id);
+    if (!info) throw new HttpError("任务不存在或不可重试", { status: 404, code: "task_not_retryable" });
+    res.json(info);
+  });
+
+  // 给失败任务补「可重试」标记：前端在老任务上点重试时用。
+  app.post("/api/tasks/:id/mark-retryable", (req, res) => {
+    const result = tasks.markRetryable(req.params.id, {
+      endpoint: String(req.body?.endpoint || "/v1/videos"),
+      reason: String(req.body?.reason || "任务失败"),
+      needReupload: typeof req.body?.needReupload === "boolean" ? req.body.needReupload : undefined,
+      request: req.body?.request || undefined,
+    });
+    if (!result) throw new HttpError("任务不存在或不是失败状态", { status: 404, code: "task_not_retryable" });
+    res.json(result);
+  });
+
   app.get("/api/models/events", (req, res) => {
     modelEvents.subscribe(req, res);
   });

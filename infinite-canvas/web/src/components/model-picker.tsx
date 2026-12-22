@@ -1,9 +1,10 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { App } from "antd";
-import { ClipboardCopy, Cpu, HelpCircle, Layers, RefreshCw, ScanText } from "lucide-react";
+import { ClipboardCopy, Cpu, HelpCircle, Layers, RefreshCw, ScanText, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import i18n from "@/i18n";
+import { setWorkflowVisibility } from "@/services/api/resources";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { fetchSetupDiagnostics, modelPickerEmptyActions, pickerOpenPlan, requestGatewayRescan, resolveModelPickerEmptyKind, type ModelPickerEmptyKind } from "@/lib/local-gateway-sync";
@@ -317,7 +318,7 @@ function resolveModelIcon(model: string) {
     return "";
 }
 
-type LevelOption = { value: string; label: string; title?: string };
+type LevelOption = { value: string; label: string; title?: string; workflowId?: string };
 
 type LevelPickerProps = {
     config: AiConfig;
@@ -331,15 +332,41 @@ type LevelPickerProps = {
 
 /** 一级下拉：只选工作流；变体归到其所属工作流下。 */
 export function WorkflowModelPicker({ config, value, onChange, capability, className, fullWidth = false, placeholder, onMissingConfig }: LevelPickerProps & { capability?: ModelCapability }) {
+    const { message, modal } = App.useApp();
     const options = useMemo<LevelOption[]>(
         () =>
             workflowModelOptions(config, capability)
                 .filter((model) => channelModelOf(config, model)?.model.workflowId !== "video-h3-fast")
-                .map((model) => ({ value: model, label: modelOptionLabel(config, model) })),
+                .map((model) => ({ value: model, label: modelOptionLabel(config, model), workflowId: channelModelOf(config, model)?.model.workflowId })),
         [config, capability],
     );
     const selected = useMemo(() => workflowModelValue(config, value) || value, [config, value]);
     const diagnosticWorkflowId = useMemo(() => channelModelOf(config, value)?.model.workflowId, [config, value]);
+
+    const removeWorkflow = (option: LevelOption) => {
+        const workflowId = option.workflowId;
+        if (!workflowId) {
+            message.warning("该模型没有关联工作流，无法移除");
+            return;
+        }
+        modal.confirm({
+            title: "从下拉菜单移除",
+            content: `确定移除「${option.label}」吗？这只把它从菜单隐藏，不删除文件，随时可在「资源中心 → 工作流」重新勾选恢复。`,
+            okText: "移除",
+            okButtonProps: { danger: true },
+            cancelText: "取消",
+            onOk: async () => {
+                try {
+                    await setWorkflowVisibility(workflowId, false);
+                    window.dispatchEvent(new Event("local-gateway-refresh-models"));
+                    message.success(`已移除「${option.label}」`);
+                } catch (error) {
+                    message.error(`移除失败：${error instanceof Error ? error.message : String(error)}`);
+                }
+            },
+        });
+    };
+
     return (
         <LevelSelect
             value={selected}
@@ -353,6 +380,8 @@ export function WorkflowModelPicker({ config, value, onChange, capability, class
             width="w-72"
             capability={capability}
             diagnosticWorkflowId={diagnosticWorkflowId}
+            allowRemove
+            onRemove={removeWorkflow}
         />
     );
 }
@@ -385,6 +414,8 @@ function LevelSelect({
     width,
     capability,
     diagnosticWorkflowId,
+    allowRemove,
+    onRemove,
 }: {
     value: string;
     options: LevelOption[];
@@ -397,6 +428,8 @@ function LevelSelect({
     width: string;
     capability?: ModelCapability;
     diagnosticWorkflowId?: string;
+    allowRemove?: boolean;
+    onRemove?: (option: LevelOption) => void;
 }) {
     const pickerId = useId();
     const [open, setOpen] = useState(false);
@@ -453,11 +486,36 @@ function LevelSelect({
             >
                 {options.length ? (
                     options.map((option) => (
-                        <SelectItem key={option.value} value={option.value} textValue={option.label}>
-                            <span className="flex min-w-0 items-center gap-2" title={option.title}>
+                        <SelectItem key={option.value} value={option.value} textValue={option.label} className={allowRemove ? "pr-14" : undefined}>
+                            <span className="flex min-w-0 flex-1 items-center gap-2" title={option.title}>
                                 {icon === "workflow" ? <Cpu className="size-3.5 shrink-0 opacity-70" /> : <Layers className="size-3.5 shrink-0 opacity-70" />}
                                 <span className="truncate">{option.label}</span>
                             </span>
+                            {allowRemove && onRemove ? (
+                                <button
+                                    type="button"
+                                    aria-label={`移除 ${option.label}`}
+                                    title="从下拉菜单移除（可在资源中心恢复）"
+                                    className="ml-auto flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                                    onPointerDown={(event) => {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                    }}
+                                    onPointerUp={(event) => {
+                                        // Radix SelectItem 在 pointerup(mouse) 时调用 handleSelect 关闭菜单并卸载本按钮，
+                                        // 导致 click 丢失、onRemove 不执行。必须在此截断冒泡。
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                    }}
+                                    onClick={(event) => {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                        onRemove(option);
+                                    }}
+                                >
+                                    <Trash2 className="size-3.5" />
+                                </button>
+                            ) : null}
                         </SelectItem>
                     ))
                 ) : emptyKind ? (

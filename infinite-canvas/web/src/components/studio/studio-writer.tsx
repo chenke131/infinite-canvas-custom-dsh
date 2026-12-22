@@ -13,6 +13,7 @@ import {
     type WriterOutput,
 } from "@/lib/studio/screenwriting";
 import type { StudioScene, StudioSkill } from "@/types/studio";
+import { buildDirectorLook, DIRECTOR_OPTIONS } from "@/lib/studio/director-looks";
 import type { AiConfig } from "@/stores/use-config-store";
 import { resolveStudioTextModel } from "@/lib/studio/studio-extract";
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -41,28 +42,51 @@ function readGenre() {
 }
 
 type Props = {
+    /** 项目 id：用来缓存「已经跑出来、还没采纳」的改稿结果，切页签/回画布再进来不白跑一遍模型 */
+    cacheKey?: string;
     script: string;
     scenes: StudioScene[];
     style: string;
+    /** 选中的导演风格包（导演id::预设id），空＝不指定 */
+    director?: string;
     skill: StudioSkill;
     config: AiConfig;
     theme: (typeof canvasThemes)[keyof typeof canvasThemes];
     onApply: (nextScript: string) => void;
+    /** 手动选导演风格包：写进项目，出图时作全片 LOOK 第一级 */
+    onChangeDirector: (director?: string, directorLook?: string) => void;
 };
 
-export function StudioWriter({ script, scenes, style, skill, config, theme, onApply }: Props) {
-    const [actionId, setActionId] = useState<WriterActionId>("diagnose");
-    const [targetId, setTargetId] = useState("");
-    const [input, setInput] = useState("");
-    const [genre, setGenre] = useState(readGenre);
+/**
+ * 已跑完但还没采纳的结果缓存。
+ * 放在模块作用域而不是组件 state：切到别的页签、点「返回画布」再进来，diff 还在，
+ * 不用把两万字的稿子重跑一遍模型。刷新页面即失效（它只是预览，落库以「采纳」为准）。
+ */
+type WriterCache = {
+    actionId: WriterActionId;
+    targetId: string;
+    input: string;
+    genre: string;
+    result: WriterOutput;
+    diagnosis: string;
+    note: string;
+};
+const RESULT_CACHE = new Map<string, WriterCache>();
+
+export function StudioWriter({ cacheKey, script, scenes, style, director, skill, config, theme, onApply, onChangeDirector }: Props) {
+    const cached = cacheKey ? RESULT_CACHE.get(cacheKey) : undefined;
+    const [actionId, setActionId] = useState<WriterActionId>(cached?.actionId || "diagnose");
+    const [targetId, setTargetId] = useState(cached?.targetId || "");
+    const [input, setInput] = useState(cached?.input || "");
+    const [genre, setGenre] = useState(cached?.genre || readGenre);
     const [running, setRunning] = useState(false);
     const [stream, setStream] = useState("");
-    const [result, setResult] = useState<WriterOutput | null>(null);
-    const [note, setNote] = useState("");
+    const [result, setResult] = useState<WriterOutput | null>(cached?.result || null);
+    const [note, setNote] = useState(cached?.note || "");
     const [error, setError] = useState("");
     const [elapsed, setElapsed] = useState(0);
     /** 上一轮诊断／体检的报告，供「按诊断修稿」使用 */
-    const [diagnosis, setDiagnosis] = useState("");
+    const [diagnosis, setDiagnosis] = useState(cached?.diagnosis || "");
 
     useEffect(() => {
         if (!running) return;
@@ -71,6 +95,16 @@ export function StudioWriter({ script, scenes, style, skill, config, theme, onAp
         const timer = window.setInterval(() => setElapsed(Math.round((Date.now() - startedAt) / 1000)), 1000);
         return () => window.clearInterval(timer);
     }, [running]);
+
+    // 结果一出来就写缓存：切页签、回画布再进来，diff 与诊断报告还在，不用重跑模型
+    useEffect(() => {
+        if (!cacheKey) return;
+        if (!result) {
+            RESULT_CACHE.delete(cacheKey);
+            return;
+        }
+        RESULT_CACHE.set(cacheKey, { actionId, targetId, input, genre, result, diagnosis, note });
+    }, [cacheKey, actionId, targetId, input, genre, result, diagnosis, note]);
 
     const action = findWriterAction(actionId);
     const targetScene = useMemo(() => scenes.find((item) => item.id === targetId) || null, [scenes, targetId]);
@@ -183,6 +217,7 @@ export function StudioWriter({ script, scenes, style, skill, config, theme, onAp
             : `把改动写回剧本？\n\n将替换／新增场次：${changed}${missed}\n原剧本会被覆盖（可在剧本页撤销前先复制一份）。`;
         if (!window.confirm(ask)) return;
         onApply(preview.script);
+        if (cacheKey) RESULT_CACHE.delete(cacheKey);
         setNote(`已应用：替换／新增场次 ${changed}${missed}`);
         setResult(null);
     };
@@ -268,6 +303,28 @@ export function StudioWriter({ script, scenes, style, skill, config, theme, onAp
                         {GENRES.map((item) => (
                             <option key={item} value={item} style={{ background: theme.node.panel, color: theme.node.text }}>
                                 {item}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6, height: 32, padding: "0 8px", borderRadius: 8, border, background: theme.node.fill }}>
+                    <span style={{ fontSize: 11, color: theme.node.faint, whiteSpace: "nowrap" }}>导演风格</span>
+                    <select
+                        value={director || ""}
+                        onChange={(event) => {
+                            const next = event.target.value;
+                            onChangeDirector(next || undefined, next ? buildDirectorLook(next) : undefined);
+                        }}
+                        title="选定后光与色彩全片统一：资产出图以该 LOOK 为第一级，卡片只写当场光态"
+                        style={{ height: 24, border: "none", background: "transparent", color: theme.node.text, fontSize: 12, outline: "none", cursor: "pointer", maxWidth: 210 }}
+                    >
+                        <option value="" style={{ background: theme.node.panel, color: theme.node.text }}>
+                            不指定（按项目风格）
+                        </option>
+                        {DIRECTOR_OPTIONS.map((item) => (
+                            <option key={item.value} value={item.value} style={{ background: theme.node.panel, color: theme.node.text }}>
+                                {item.label}
                             </option>
                         ))}
                     </select>
@@ -383,6 +440,7 @@ export function StudioWriter({ script, scenes, style, skill, config, theme, onAp
                                 <button
                                     type="button"
                                     onClick={() => {
+                                        if (cacheKey) RESULT_CACHE.delete(cacheKey);
                                         setResult(null);
                                         setNote("已丢弃本次改动，剧本未动");
                                     }}
@@ -490,7 +548,7 @@ export function StudioWriter({ script, scenes, style, skill, config, theme, onAp
                         <br />
                         <b style={{ color: theme.node.muted }}>诊断</b> 只挑问题不动原文 · <b style={{ color: theme.node.muted }}>按诊断修稿</b> 照报告逐条改、逐条销账
                         <br />
-                        <b style={{ color: theme.node.muted }}>体检</b> 判据六条／交付门八条／十类必写／台词四闸门逐项打勾
+                        <b style={{ color: theme.node.muted }}>体检</b> 故事链三问／段卡十二栏／台词排布逐场打勾，空栏标出回退
                         <br />
                         <b style={{ color: theme.node.muted }}>扩写</b> 按目标时长扩，补因果链和动作链，不是加形容词 · <b style={{ color: theme.node.muted }}>压缩</b> 删交代不删转折
                         <br />

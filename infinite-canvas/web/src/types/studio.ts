@@ -1,5 +1,6 @@
 // 剧集工作台数据层：剧本 → 设定（角色/场景/道具）→ 分镜
 // 作为 CanvasProject 的可选命名空间存在，现有画布代码不读取它。
+import type { AiConfig } from "@/stores/use-config-store";
 
 export type StudioEntityKind = "character" | "scene" | "prop";
 
@@ -20,6 +21,8 @@ export type StudioEntity = {
     sourceText: string;
     /** 出图提示词（结构化，可直接喂图像模型） */
     prompt: string;
+    /** 人工定稿：用户在编辑器里改过整段提示词后置位；出图直接用 prompt 整段，不再按 fields 二次拼装 */
+    promptLocked?: boolean;
     /** 结构化字段：时代基底 / 服饰 / 材质 等 */
     fields: StudioEntityField[];
     /** 主图 */
@@ -35,8 +38,7 @@ export type StudioEntity = {
     updatedAt: string;
 };
 
-export type StudioScene = {
-    id: string;
+export type StudioScene = {    id: string;
     index: number;
     title: string;
     raw: string;
@@ -44,7 +46,7 @@ export type StudioScene = {
 
 export type StudioShot = {
     id: string;
-    /** 段号，全剧连续，如 P01 */
+    /** 段号，全剧连续，如 S01（新包段表口径；旧稿 P01 视作同一段） */
     no: string;
     sceneId?: string;
     /** 段长，固定 10.125（243 帧） */
@@ -64,6 +66,10 @@ export type StudioShot = {
     entityNames?: string[];
     /** 本段对应的剧本原文片段（只演这一段，不许提前演下一段的事） */
     sourceText?: string;
+    /** 段卡第 10 栏：这一段结束时什么变了（喂六段式 summary／retention） */
+    turn?: string;
+    /** 段卡第 12 栏：说不出的话／那个细节／温度（喂六段式前两段） */
+    detail?: string;
     /** planned = 只有段表；written = 已出六段式正文 */
     status?: "planned" | "written";
 };
@@ -81,8 +87,16 @@ export type StudioSkill = {
     builtin?: boolean;
     /** 场次头识别正则（一行一条，字符串形式）；留空则用通用规则 */
     scenePatterns: string[];
-    /** 提取用的系统提示词（基础规则部分） */
+    /**
+     * 场次头行的最大字数，默认 60。
+     * 段表型剧本（新包 `| S01 | 换场硬切 | 地 | 人 | 物 | … |`）一行一段、必然超 60 字，
+     * 这类方案要放大，否则切场会把整张表当成一场正文。
+     */
+    sceneHeadMaxLength?: number;
+    /** 提取用的系统提示词（基础规则部分）。规则来自 SKILL 时留空 */
     systemPrompt: string;
+    /** 创作规则所在的 SKILL 路由键。有此键时 systemPrompt 留空属正常，不回退通用规则 */
+    skillRoute?: string;
     /** 字段模板：每类实体要求模型给出哪些字段 */
     fieldTemplates: { character: string[]; scene: string[]; prop: string[] };
     /** 实体数量上限 */
@@ -93,6 +107,11 @@ export type StudioSkill = {
     bilingualNames: boolean;
 };
 
+/** 直出视频的参数覆盖：键同 AiConfig 视频字段，只存本项目在面板上改过的项，留空跟全局配置走 */
+export type StudioVideoOverrides = Partial<
+    Pick<AiConfig, "vquality" | "size" | "videoSeconds" | "videoMode" | "videoGenerateAudio" | "videoWatermark" | "videoInterpolation" | "videoSelfLiftMode" | "seed" | "seedFixed">
+>;
+
 export type StudioData = {
     script: string;
     scenes: StudioScene[];
@@ -100,6 +119,10 @@ export type StudioData = {
     shots: StudioShot[];
     /** 全局风格，如「电影级写实」 */
     style: string;
+    /** 选中的导演风格包，形如 `wes-anderson::a`（导演id::预设id）；空＝不指定 */
+    director?: string;
+    /** 选中导演时的全片 LOOK 快照（六层＋预设展开文本）；出图时作第一级 LOOK 前置 */
+    directorLook?: string;
     /** 当前选中的解析方案 id，缺省用第一个内置方案 */
     skillId?: string;
     /** 本项目的出图工作流（模型选项值）；留空则跟全局「默认生图模型」走 */
@@ -108,6 +131,12 @@ export type StudioData = {
     imageParams?: Record<string, string>;
     /** 出图像素，如 2048x1152；留空跟配置走 */
     imageSize?: string;
+    /** 本项目直出视频用的工作流（模型选项值）；留空跟全局「默认视频模型」走 */
+    videoModel?: string;
+    /** 直出视频参数覆盖（分辨率/画幅/时长/模式/插值/自拍等），留空跟配置走 */
+    videoOverrides?: StudioVideoOverrides;
+    /** 节点参数覆盖，键形如 "503.h3_context" / "502.clip_index"，随请求发给网关对应节点输入 */
+    videoParams?: Record<string, unknown>;
     /** 用户自定义的解析方案 */
     customSkills?: StudioSkill[];
     updatedAt: string;
@@ -141,10 +170,15 @@ export function normalizeStudio(value?: Partial<StudioData> | null): StudioData 
         entities: Array.isArray(value.entities) ? value.entities : base.entities,
         shots: Array.isArray(value.shots) ? value.shots : base.shots,
         style: typeof value.style === "string" && value.style.trim() ? value.style : base.style,
+        director: typeof value.director === "string" && value.director.trim() ? value.director : undefined,
+        directorLook: typeof value.directorLook === "string" && value.directorLook.trim() ? value.directorLook : undefined,
         skillId: typeof value.skillId === "string" ? value.skillId : undefined,
         imageModel: typeof value.imageModel === "string" ? value.imageModel : undefined,
         imageParams: value.imageParams && typeof value.imageParams === "object" ? { ...(value.imageParams as Record<string, string>) } : undefined,
         imageSize: typeof value.imageSize === "string" ? value.imageSize : undefined,
+        videoModel: typeof value.videoModel === "string" ? value.videoModel : undefined,
+        videoOverrides: value.videoOverrides && typeof value.videoOverrides === "object" ? { ...(value.videoOverrides as StudioVideoOverrides) } : undefined,
+        videoParams: value.videoParams && typeof value.videoParams === "object" ? { ...(value.videoParams as Record<string, unknown>) } : undefined,
         customSkills: Array.isArray(value.customSkills) ? value.customSkills : [],
         updatedAt: value.updatedAt || base.updatedAt,
     };

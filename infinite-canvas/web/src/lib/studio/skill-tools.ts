@@ -47,8 +47,8 @@ export function skillTools() {
                 parameters: {
                     type: "object",
                     properties: {
-                        pack: { type: "string", description: "包名，如 h3-prompt" },
-                        file: { type: "string", description: "包内相对路径，如 references/出词模板.md" },
+                        pack: { type: "string", description: "包名，如 h3-manga" },
+                        file: { type: "string", description: "包内相对路径，如 豆包交付给buddy_总纲与闸门卷/33_六段式闸门检查表.txt" },
                         section: { type: "string", description: "可选。只要标题包含这个词的那一节，如「六段正文骨架」" },
                     },
                     required: ["pack", "file"],

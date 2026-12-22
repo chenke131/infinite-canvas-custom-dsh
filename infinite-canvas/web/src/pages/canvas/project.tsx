@@ -61,7 +61,7 @@ import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useAgentBridge } from "@/pages/canvas/hooks/use-agent-bridge";
 import { usePluginHost } from "@/pages/canvas/hooks/use-plugin-host";
 import { buildNodeMentionReferences, getGroupResourceNodes, isCanvasReferenceNode, resolveCanvasBaseImage, type CanvasBaseImage, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import { buildEntityMentionReferences, resolveEntityPrompt } from "@/lib/studio/entity-mentions";
+import { buildEntityMentionReferences, resolveEntityPrompt, stripEntityBlocks } from "@/lib/studio/entity-mentions";
 import { useEntityThumbs } from "@/lib/studio/studio-entity-images";
 import type { StudioEntity } from "@/types/studio";
 import { dedupeReferenceImages } from "@/lib/canvas/reference-dedupe";
@@ -3136,15 +3136,11 @@ function InfiniteCanvasPage() {
     const generateAngleNode = useCallback(
         async (node: CanvasNodeData, params: CanvasImageAngleParams) => {
             if (!node.metadata?.content) return;
-            const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image"), count: "1" };
-            if (!isAiConfigReady(generationConfig, generationConfig.model)) {
-                openConfigDialog(true);
-                return;
-            }
+            const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image"), model: "image-qwen21-angle", count: "1" };
             const childId = nanoid();
             const imageConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
             const title = buildAngleLabel(params);
-            const prompt = buildAnglePrompt(params);
+            const prompt = params.promptOverride?.trim() || buildAnglePrompt(params);
             const sourceReference = {
                 id: node.id,
                 name: `${node.title || node.id}.png`,
@@ -3185,7 +3181,7 @@ function InfiniteCanvasPage() {
                 setRunningNodeId(null);
             }
         },
-        [effectiveConfig, finishGenerationRequest, openConfigDialog, startGenerationRequest, t],
+        [effectiveConfig, finishGenerationRequest, startGenerationRequest, t],
     );
 
     const fourViewImageNode = useCallback(
@@ -3590,11 +3586,16 @@ function InfiniteCanvasPage() {
     }, []);
 
     const handleGenerateNode = useCallback(
-        async (nodeId: string, mode: CanvasNodeGenerationMode, prompt: string) => {
+        async (nodeId: string, mode: CanvasNodeGenerationMode, rawPrompt: string) => {
             const sourceNode = nodesRef.current.find((node) => node.id === nodeId);
             // 生成总入口统一展开设定卡：面板、节点快捷运行、插件面板都走这里，改卡片即全同步。
-            // @名称 原地展开；正文里直接提到的名字，卡片内容追加到末尾（节点可关）。
-            prompt = resolveEntityPrompt(prompt, studioEntitiesRef.current, { auto: sourceNode?.metadata?.entityAutoRefs !== false }).text;
+            // 默认只认显式 @名称；正文提到名字不再自动追加卡片块（会把【人物·X】拼到末尾覆盖正文设定）。
+            // 需要自动追加的节点可单独打开；正文里已有的卡片块先切掉，再展开 @，保证发出去的只有正文＋显式引用。
+            const prompt = resolveEntityPrompt(
+                stripEntityBlocks(rawPrompt),
+                studioEntitiesRef.current,
+                { auto: sourceNode?.metadata?.entityAutoRefs === true },
+            ).text;
             const generationConfig = buildGenerationConfig(effectiveConfig, sourceNode, mode);
             // 图片节点面板里的「负面提示词」存在 metadata.negativePrompt，随请求透传给网关注入负向节点。
             const negativePrompt = String(sourceNode?.metadata?.negativePrompt || "").trim() || undefined;
@@ -3611,7 +3612,7 @@ function InfiniteCanvasPage() {
                 if (!scene) return;
                 setRunningNodeId(nodeId);
                 const controller = startGenerationRequest(nodeId, nodeId, nodeId);
-                setNodes((prev) => prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, prompt: scene, status: NODE_STATUS_LOADING, errorDetails: undefined } } : node)));
+                setNodes((prev) => prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, prompt: rawPrompt.trim(), status: NODE_STATUS_LOADING, errorDetails: undefined } } : node)));
                 try {
                     const fullPrompt = (builtinPanel.promptPrefix || "") + scene;
                     const context = await hydrateNodeGenerationContext(buildNodeGenerationContext(nodeId, nodesRef.current, connectionsRef.current, fullPrompt));
@@ -3622,7 +3623,7 @@ function InfiniteCanvasPage() {
                         : await requestGeneration({ ...generationConfig, count: "1" }, context.prompt, { signal: controller.signal, negative: negativePrompt }).then((items) => items[0]);
                     const uploaded = await uploadImage(image.dataUrl, { signal: controller.signal });
                     setNodes((prev) =>
-                        prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, ...imageMetadata(uploaded), prompt: scene, model: generationConfig.model, params: generationConfig.params, status: NODE_STATUS_SUCCESS, errorDetails: undefined } } : node)),
+                        prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, ...imageMetadata(uploaded), prompt: rawPrompt.trim(), model: generationConfig.model, params: generationConfig.params, status: NODE_STATUS_SUCCESS, errorDetails: undefined } } : node)),
                     );
                     setDialogNodeId(null);
                 } catch (error) {
@@ -3653,7 +3654,7 @@ function InfiniteCanvasPage() {
                 const effectivePrompt = generationContext.prompt.trim();
                 if (runController.signal.aborted) return;
                 if (!effectivePrompt && (mode === "text" || mode === "audio")) return;
-                if (markSourceStatus) setNodes((prev) => prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, ...(node.type === CanvasNodeType.Config ? {} : { prompt }), params: generationConfig.params, status: NODE_STATUS_LOADING, errorDetails: undefined } } : node)));
+                if (markSourceStatus) setNodes((prev) => prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, ...(node.type === CanvasNodeType.Config ? {} : { prompt: rawPrompt }), params: generationConfig.params, status: NODE_STATUS_LOADING, errorDetails: undefined } } : node)));
 
                 if (mode === "image") {
                     const count = getGenerationCount(generationConfig.count);

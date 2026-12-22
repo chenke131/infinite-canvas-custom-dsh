@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import http from "node:http";
@@ -116,7 +117,11 @@ function startJsonServer(handler) {
 
 async function sparseFile(file, size) {
     await fsp.mkdir(path.dirname(file), { recursive: true });
-    const handle = await fsp.open(file, "w");
+    // Windows ftruncate 会真实分配簇（这批 VDN 模型约 5.6GB）；标记 NTFS 稀疏后再截断，
+    // 磁盘占用近零，避免测试因本机剩余空间不足 ENOSPC/卡死。
+    await fsp.writeFile(file, "");
+    if (process.platform === "win32") execFileSync("fsutil", ["sparse", "setflag", file]);
+    const handle = await fsp.open(file, "r+");
     try {
         await handle.truncate(Math.max(1, Number(size) || 1));
     } finally {
@@ -148,7 +153,22 @@ test("refresh keeps installed VDN workflows in /v1/models and never re-opens dow
     let gateway;
     let server;
     try {
-        await fsp.cp(path.join(root, "workflows"), workflows, { recursive: true });
+        // 只复制 registry 登记的工作流文件：整目录 cp 会把几百个 .bak-* 历史副本也带进来，
+        // registry.scan() 会把它们逐个当新工作流导入，测试耗时从 ~50s 涨到数分钟。
+        const sourceWorkflows = path.join(root, "workflows");
+        const registryEntries = JSON.parse(fs.readFileSync(path.join(sourceWorkflows, "registry.json"), "utf8")).workflows || [];
+        const neededFiles = new Set(["registry.json"]);
+        for (const entry of registryEntries) {
+            if (entry.file) neededFiles.add(entry.file);
+            for (const variant of Object.values(entry.variants || {})) {
+                if (variant?.file) neededFiles.add(variant.file);
+            }
+        }
+        await fsp.mkdir(workflows, { recursive: true });
+        for (const name of neededFiles) {
+            const from = path.join(sourceWorkflows, name);
+            if (fs.existsSync(from)) await fsp.copyFile(from, path.join(workflows, name));
+        }
         await fsp.mkdir(path.join(comfy, "models"), { recursive: true });
         const legacy = legacyIndexForGateway();
         const byId = new Map(legacy.resources.map((item) => [item.id, item]));

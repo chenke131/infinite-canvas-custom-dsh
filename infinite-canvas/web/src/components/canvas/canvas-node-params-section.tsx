@@ -178,6 +178,9 @@ export function CanvasNodeParamsSection({
                         {section === "镜头衔接" ? (
                             <div className="text-[11px] leading-relaxed" style={{ color: theme.node.muted }}>
                                 衔接下一镜：把「衔接片段号」填成上一镜的「本镜保存号」，两边路径保持一致。
+                                <br />
+                                号段规则：100 + 段号。P07 本镜存 107、衔接读 106（送画布和直出会自动填好）。
+                                只有同一场的相邻段才接；换场把「衔接片段号」留空或填 0，当新场景第一镜跑。
                             </div>
                         ) : null}
                     </div>

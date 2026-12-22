@@ -11,8 +11,8 @@
   "2": {
     "class_type": "llama_cpp_model_loader",
     "inputs": {
-      "model": "Qwen3.5-4B-Q4_K_M.gguf",
-      "mmproj": "mmproj-BF16.gguf",
+      "model": "Qwen3.5-9B-Q6_K.gguf",
+      "mmproj": "Qwen3.5-9B-mmproj-BF16.gguf",
       "chat_handler": "Qwen3.5",
       "n_ctx": 8192,
       "vram_limit": -1,
@@ -21,7 +21,7 @@
       "load_mtp": false
     },
     "_meta": {
-      "title": "Qwen3.5 VL"
+      "title": "Qwen3.5-9B VL"
     }
   },
   "3": {

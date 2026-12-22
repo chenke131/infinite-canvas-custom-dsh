@@ -334,6 +334,7 @@ export async function runAutopilot(
         const shot = partial.shots[i];
         const scene = partial.scenes.find((item) => item.index === shot.sceneIndex);
         const prevTail = i > 0 ? tailOf(partial.shots[i - 1]) : "";
+        const prevBoard = i > 0 && partial.shots[i - 1].sceneIndex === shot.sceneIndex ? partial.shots[i - 1].board || "" : "";
         try {
             const result = await writeSegment(
                 config,
@@ -343,6 +344,7 @@ export async function runAutopilot(
                     scene,
                     entities: partial.entities,
                     prevTail,
+                    prevBoard,
                     style: partial.style,
                     index: i,
                 },

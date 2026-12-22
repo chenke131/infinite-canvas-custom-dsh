@@ -1,7 +1,9 @@
 const TAG_RE = /<d(?:\s[^>]*)?>[\s\S]*?<\/d>/gi;
 const SPEAKER_ID_RE = /\((S\d+(?:\s*[,，]\s*S\d+)*)\)/g;
 const OFFSCREEN_RE = /画(?:面)?[^，。！？!?；;\n]{0,10}外|画外音|旁白|\boff-screen\b|\bvoice-?over\b/i;
-const SUBJECT_RE = /(老头儿|老头|老太太|老人|男人|女人|男孩|女孩|孩子|少年|少女|旁白|\bold man\b|\bold woman\b|\bman\b|\bwoman\b|\bboy\b|\bgirl\b|\bnarrator\b)/gi;
+const INDEP_VOICE_RE = /off-screen voice|voice-?over|voiceover|narrator|旁白|画外音/i;
+const SUBJECT_RE = /(老头儿|老头|老太太|老人|男人|女人|男孩|女孩|孩子|少年|少女|旁白|画外音|off-screen voice|voice-?over|\bold man\b|\bold woman\b|\bman\b|\bwoman\b|\bboy\b|\bgirl\b|\bnarrator\b)/gi;
+const VOICE_KEY_RE = INDEP_VOICE_RE;
 const OFFSCREEN_NOTE_ZH = "（不在画面中，不对应任何参考图）";
 const OFFSCREEN_NOTE_EN = " (off-screen voice, not in any reference picture)";
 
@@ -24,6 +26,7 @@ function normalizeSpeakerIds(text) {
 
 function subjectKey(value) {
   const text = String(value || "").toLowerCase();
+  if (VOICE_KEY_RE.test(text)) return "voice";
   if (text.includes("老头") || text.includes("old man")) return "old man";
   if (text.includes("老太太") || text.includes("old woman")) return "old woman";
   if (text.includes("男人") || text === "man") return "man";
@@ -47,7 +50,7 @@ function addMissingSpeakerIds(description) {
   let fixed = 0;
   const used = new Set([...description.matchAll(SPEAKER_ID_RE)].map((match) => match[1].split(",")[0].trim()));
   const subjectIds = new Map();
-  for (const match of description.matchAll(/(老头儿|老头|老太太|老人|男人|女人|男孩|女孩|孩子|少年|少女|旁白|\bold man\b|\bold woman\b|\bman\b|\bwoman\b|\bboy\b|\bgirl\b|\bnarrator\b)\s*\((S\d+)/gi)) {
+  for (const match of description.matchAll(new RegExp(`${SUBJECT_RE.source}\\s*\\((S\\d+)`, "gi"))) {
     subjectIds.set(subjectKey(match[1]), match[2]);
   }
   const insertions = [];
@@ -57,7 +60,8 @@ function addMissingSpeakerIds(description) {
     lastTagEnd = tag.index + tag[0].length;
     if (/\(S\d+/.test(segment)) continue;
     const subjects = [...segment.matchAll(SUBJECT_RE)];
-    const subject = subjects.at(-1);
+    const voiceHits = subjects.filter((match) => VOICE_KEY_RE.test(match[1]));
+    const subject = voiceHits.at(-1) || subjects.at(-1);
     if (!subject) {
       issues.push({ reason: "missing-speaker", text: tag[0].slice(0, 80) });
       continue;
@@ -82,24 +86,15 @@ function addMissingSpeakerIds(description) {
 
 function addOffScreenMarkers(description) {
   let fixed = 0;
-  let hasNote = /(?:不在画面|不对应任何参考图|not in any reference picture)/i.test(description);
-  let output = description.replace(
+  const output = description.replace(
     /([^，。！？!?；;\n]{0,60}?)(\((?:S\d+)(?:\s*[,，]\s*S\d+)*\))([^，。！？!?；;\n]{0,30})/g,
     (match, before, id, after) => {
       if (!OFFSCREEN_RE.test(before)) return match;
       if (/\boff-screen\b/i.test(before) || /\boff-screen\b/i.test(after)) return match;
-      const note = hasNote ? "" : (isChineseText(before + after) ? OFFSCREEN_NOTE_ZH : OFFSCREEN_NOTE_EN);
-      hasNote = true;
       fixed += 1;
-      return `${before}${id} off-screen${note}${after}`;
+      return `${before}${id} off-screen${after}`;
     },
   );
-  if (!hasNote) {
-    output = output.replace(/\boff-screen\b/i, (match) => {
-      fixed += 1;
-      return `${match}${isChineseText(output) ? OFFSCREEN_NOTE_ZH : OFFSCREEN_NOTE_EN}`;
-    });
-  }
   return { description: output, fixed };
 }
 

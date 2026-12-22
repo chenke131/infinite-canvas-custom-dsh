@@ -1,10 +1,13 @@
 // 分镜 → 视频：把一段的六段式正文 + 本段参考图/音色，直接打到本机网关跑 H3。
 // 走的是画布「生成视频」同一条通道（POST /v1/videos），不另造一套接口。
+import { clampVideoSeconds, computeVideoSize, inferVideoRatio, parseVideoResolution } from "@/lib/media-size";
+import { boolConfig, modelOptionName, type AiConfig } from "@/stores/use-config-store";
 import { getMediaBlob, uploadMediaFile } from "@/services/file-storage";
 import { getImageBlob } from "@/services/image-storage";
-import type { StudioEntity, StudioShot } from "@/types/studio";
+import type { StudioEntity, StudioShot, StudioVideoOverrides } from "@/types/studio";
 
-import { orderedShotEntities } from "./studio-to-canvas";
+import { orderedShotEntities, shotEntityMatchIssues } from "./studio-to-canvas";
+import { stripEntityBlocks } from "./entity-mentions";
 
 /** 本机网关（画布渠道也指到这里） */
 export const LOCAL_VIDEO_GATEWAY = "http://127.0.0.1:8190";
@@ -16,6 +19,19 @@ export const LOCAL_VIDEO_GATEWAY = "http://127.0.0.1:8190";
  * 网关返回 409 workflow_unavailable；video-h3-fast 未注册（404）。改名前先跑可用性检查。
  */
 export const DEFAULT_VIDEO_MODEL = "video-全能参考工作流";
+
+/** 同画布 createOpenAIVideoTask 的尺寸归一：自定义像素直通，比例档按分辨率档合成像素串 */
+function normalizeSize(value: string, resolution: string) {
+    if (!value || value === "auto") return computeVideoSize(resolution, "16:9");
+    if (/^\d+[xX]\d+$/.test(String(value).trim())) return String(value).trim();
+    const ratio = inferVideoRatio(value);
+    return computeVideoSize(resolution, ratio === "auto" ? "16:9" : ratio);
+}
+
+function resolveMode(mode: string | undefined, imageCount: number) {
+    if (mode === "text" || mode === "reference" || mode === "frames") return mode;
+    return imageCount > 2 ? "reference" : "frames";
+}
 
 export type DirectVideoStage = "prep" | "submit" | "run" | "download" | "save";
 
@@ -36,6 +52,8 @@ export type DirectVideoResult = {
     taskId: string;
     /** Motion Context 保存号（0 = 没传，会落到工作流默认 1） */
     clipIndex: number;
+    /** 本段读取的上一段衔接号（0 = 首段不接上一段） */
+    prevClipIndex: number;
 };
 
 function sleep(ms: number) {
@@ -116,7 +134,19 @@ async function readError(response: Response) {
 export async function generateShotVideo(input: {
     shot: StudioShot;
     entities: StudioEntity[];
-    model?: string;
+    /** 全局配置，提供默认视频参数；被 overrides 覆盖 */
+    config?: AiConfig;
+    /** 选中的视频工作流（模型选项值）；留空跟配置默认视频模型 */
+    videoModel?: string;
+    /** 面板上改过的视频参数覆盖 */
+    overrides?: StudioVideoOverrides;
+    /** 节点参数覆盖，键形如 "503.h3_context" / "502.clip_index"，透传到网关对应节点输入 */
+    params?: Record<string, unknown>;
+    /**
+     * 上一段（全剧相邻的那一段）。只用来判断能不能接续：
+     * 同一场才读上一段的 latent，换场必须断开，否则上一场的空间会渗进新场景。
+     */
+    prevShot?: { no: string; sceneIndex?: number; continues?: boolean } | null;
     seconds?: number;
     gateway?: string;
     onProgress?: (progress: DirectVideoProgress) => void;
@@ -124,12 +154,34 @@ export async function generateShotVideo(input: {
 }): Promise<DirectVideoResult> {
     const { shot, entities, onProgress, signal } = input;
     const gateway = (input.gateway || LOCAL_VIDEO_GATEWAY).replace(/\/+$/, "");
-    const model = (input.model || "").trim() || DEFAULT_VIDEO_MODEL;
-    const seconds = Number(input.seconds) > 0 ? Number(input.seconds) : 10.125;
+    const ov = input.overrides ?? {};
+    const cfg = { ...(input.config ?? ({} as Partial<AiConfig>)), ...ov };
+    const pickedRaw = (input.videoModel || input.config?.videoModel || "").trim() || DEFAULT_VIDEO_MODEL;
+    const model = modelOptionName(pickedRaw);
+    const seconds = Number(clampVideoSeconds(cfg.videoSeconds || String(input.seconds || 10.125)));
+    const resolution = parseVideoResolution(cfg.vquality);
+    const size = normalizeSize(cfg.size || "", resolution);
+    const ratio = inferVideoRatio(cfg.size || "");
+    const generateAudio = boolConfig(cfg.videoGenerateAudio || "", true);
+    const watermark = boolConfig(cfg.videoWatermark || "", false);
 
     if (!shot.text.trim()) throw new Error("这段还没出词，先点「出词（本段）」");
     const ordered = orderedShotEntities(shot, entities);
     if (!ordered.length) throw new Error("这段没绑到设定卡，先回设定页确认卡片");
+    const sceneCard = ordered[0]?.kind === "scene" ? ordered[0] : ordered.find((entity) => entity.kind === "scene");
+    if (!sceneCard) throw new Error("这段没绑到场景卡——先回设定页确认场景卡在，再重出/重绑本段。");
+    if (!sceneCard.coverImage) throw new Error(`场景卡「${sceneCard.name}」还没有图——空镜图是 <Picture 1>（LOCATION）的参考，缺了它会拿人物四视图顶位，视频会乱跳像快进；先去设定页给场景卡出图。`);
+    if (ordered[0]?.kind !== "scene") ordered.unshift(...ordered.splice(ordered.indexOf(sceneCard), 1));
+    const defNumbers = new Set([...String(shot.text || "").matchAll(/^\s*<Subject\s+(\d+)>/gm)].map((m) => m[1]));
+    if (ordered.length > 1 && defNumbers.size < ordered.length) {
+        throw new Error(
+            `正文只定义了 ${defNumbers.size} 个主体（${defNumbers.size === 1 ? "只有场景 LOCATION" : `Subject 1–${defNumbers.size}`}），这一段有 ${ordered.length} 张参考图（${ordered.map((entity) => entity.name).join("、")}）——人物没占 <Subject N> 号，H3 抓不到他的参考图；先点「出词（本段）」重出正文再直出。`,
+        );
+    }
+
+    // 身份对号：正文每一号主体都要点到设定卡；对不上直接拦住，不再静默顶位错挂参考图。
+    const matchIssues = shotEntityMatchIssues(shot, entities);
+    if (matchIssues.length) throw new Error(matchIssues.join("\n"));
 
     onProgress?.({ stage: "prep", percent: 0.02, detail: "读参考图" });
     const imageBlobs: (Blob | null)[] = [];
@@ -153,24 +205,52 @@ export async function generateShotVideo(input: {
         voiceFlags.push(ok);
     }
 
-    const prompt = rebindForDirect(shot.text, keep, voiceFlags);
+    // 卡片块（【人物·X】…）不该出现在正文里，直出前再切一次
+    const prompt = rebindForDirect(stripEntityBlocks(shot.text), keep, voiceFlags);
     const images: { name: string; blob: Blob }[] = [];
     imageBlobs.forEach((blob, index) => {
         if (!blob) return;
         images.push({ name: `${index + 1}_${ordered[index].name || "ref"}.png`, blob });
     });
 
+    const mode = resolveMode(cfg.videoMode, images.length);
     const form = new FormData();
     form.set("model", model);
     form.set("prompt", prompt);
-    form.set("mode", "reference");
+    form.set("mode", mode);
     form.set("seconds", String(seconds));
-    form.set("generate_audio", "true");
+    form.set("size", size);
+    if (ratio && ratio !== "auto") form.set("ratio", ratio);
+    form.set("resolution_name", `${resolution}p`);
+    form.set("generate_audio", String(generateAudio));
+    form.set("watermark", String(watermark));
     // 这一版工作流带 Motion Context 保存节点（#502，h3_context/clip，clip_index 默认 1）：
     // 不传就是每跑一次覆盖 clip_00001。段号映射到 100+，各段各存一份，也不碰画布上跑过的旧片段。
     const segmentNo = Number(String(shot.no || "").replace(/\D/g, "")) || 0;
     const clipIndex = segmentNo ? 100 + (segmentNo % 100) : 0;
-    if (clipIndex) form.set("params", JSON.stringify({ "502.clip_index": clipIndex }));
+    // 段间衔接：#503 Load Latent 读上一段保存的 latent。保存号按段号确定性映射，
+    // 本段读上一段的号；首段 clip_index=0，不接上一段。
+    // 只有「上一段与这一段同属一场」才接得上：同场是同一个空间、同一套站位与光位，
+    // 换场接上去只会把上一场的墙和光带进来，所以换场一律断开、当新链路的第一镜跑。
+    const prevNo = String(input.prevShot?.no || "").replace(/\D/g, "");
+    const prevScene = Number(input.prevShot?.sceneIndex ?? 0);
+    const curScene = Number(shot.sceneIndex) || 0;
+    // 两段都有场次就严格比场次；旧数据没有场次（都为 0）就退回「相邻即续接」，不至于把老项目全断掉
+    const sameScene = input.prevShot?.continues ?? (!!prevNo && (prevScene > 0 && curScene > 0 ? prevScene === curScene : true));
+    const prevClipIndex = sameScene ? 100 + (Number(prevNo) % 100) : 0;
+    const nodeParams = input.params ?? {};
+    const requestParams: Record<string, unknown> = { ...(input.config?.params || {}), ...nodeParams };
+    if (cfg.videoInterpolation && cfg.videoInterpolation !== "off") requestParams.interpolation = cfg.videoInterpolation;
+    requestParams.transition_step = cfg.videoSelfLiftMode === "quality" ? 5 : 6;
+    // 用户在节点参数里显式指定了保存号就尊重；否则按段号自动落 clip_index
+    if (!("502.clip_index" in nodeParams) && clipIndex) requestParams["502.clip_index"] = clipIndex;
+    // 衔接读取号：用户显式指定 503.clip_index 时尊重；否则首段不读，后续自动接上一段的保存号
+    if (!("503.clip_index" in nodeParams) && prevClipIndex) requestParams["503.clip_index"] = prevClipIndex;
+    // 恢复默认会把值置成 undefined，发 JSON 前剔掉，避免给节点喂空值
+    for (const [key, value] of Object.entries(requestParams)) {
+        if (value === undefined) delete requestParams[key];
+    }
+    if (Object.keys(requestParams).length) form.set("params", JSON.stringify(requestParams));
     for (const image of images) form.append("image[]", image.blob, image.name);
     for (const audio of audios) form.append("audio[]", audio.blob, audio.name);
 
@@ -215,5 +295,6 @@ export async function generateShotVideo(input: {
         audios: audios.length,
         taskId: task.id,
         clipIndex,
+        prevClipIndex,
     };
 }

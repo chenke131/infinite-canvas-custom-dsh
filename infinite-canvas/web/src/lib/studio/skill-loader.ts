@@ -28,7 +28,7 @@ export type SkillIndex = {
     builtAt: string;
     source: string;
     files: Record<string, { chars: number; sections: SkillSection[] }>;
-    routes: Record<string, { packs: string[]; files: string[]; keywords: string; must?: string[] }>;
+    routes: Record<string, { packs: string[]; files: string[]; keywords: string; must?: string[]; budget?: number }>;
     packs: Record<string, { files: string[]; chars: number }>;
 };
 
@@ -46,6 +46,9 @@ export type SkillLoadResult = { text: string; report: SkillLoadReport };
 const DEFAULT_BUDGET = 22000;
 let indexCache: SkillIndex | null = null;
 let indexPromise: Promise<SkillIndex | null> | null = null;
+let indexFetchedAt = 0;
+/** 索引缓存的有效期：重建技能包后，最迟一分钟内本轮就能读到新规则，不必重启页面 */
+const INDEX_TTL = 60_000;
 
 /** skill 静态资源的根：跟着 vite base 走，部署到子路径也不会 404 */
 function skillBase() {
@@ -55,23 +58,37 @@ function skillBase() {
 
 /** 读索引；失败只返回 null，绝不抛错——调用方据此回退到内置规则 */
 export async function loadSkillIndex(): Promise<SkillIndex | null> {
-    if (indexCache) return indexCache;
+    if (indexCache && Date.now() - indexFetchedAt < INDEX_TTL) return indexCache;
     if (indexPromise) return indexPromise;
     indexPromise = (async () => {
-        for (const url of [`${skillBase()}/index.json`, "skills/index.json"]) {
+        const prevVersion = indexCache?.builtAt;
+        for (const url of [`${skillBase()}/index.json?t=${Date.now()}`, "skills/index.json"]) {
             try {
-                const res = await fetch(url, { headers: { accept: "application/json" } });
+                const res = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store" });
                 if (!res.ok) continue;
                 const data = (await res.json()) as SkillIndex;
                 if (!data?.files || !data?.routes) continue;
                 indexCache = data;
+                indexFetchedAt = Date.now();
+                // 版本变了就把正文缓存清掉，否则页面里还留着上一版规则
+                if (prevVersion && prevVersion !== data.builtAt) fileCache.clear();
+                // 版本必须打出来：规则改了但页面没刷、或浏览器缓存了旧包时，看这一行就知道模型读到的是哪一版
+                console.info(`[skill-loader] 技能索引版本 ${data.builtAt}（${Object.keys(data.files).length} 份）`);
                 return data;
             } catch {
                 // 换下一个地址
             }
         }
+        // 两个地址都取不到索引：显式告警，回退到工作台内置规则，不再静默
+        console.warn(
+            "[skill-loader] skill 索引 index.json 读不到（网络/路径/未构建），本轮已回退到工作台内置规则；判据可能不全，请检查 public/skills 是否由 build-skill-index 生成。",
+        );
         return null;
     })();
+    // 取完就松手，否则 indexPromise 一直挂着，TTL 到期也拿不回新版
+    indexPromise.finally(() => {
+        indexPromise = null;
+    });
     return indexPromise;
 }
 
@@ -112,41 +129,76 @@ export async function loadSkillContext(
     const index = await loadSkillIndex();
     if (!index) return null;
     const route = index.routes[action];
-    if (!route) return null;
+    if (!route) {
+        console.warn(`[skill-loader] 动作「${action}」在路由表里没有条目，回退到工作台内置规则`);
+        return null;
+    }
 
-    const budget = opts.budget ?? DEFAULT_BUDGET;
+    // 预算优先级：调用方显式指定 > 路由数据层配置（如 extract.entities 全读）> 默认值
+    const budget = opts.budget ?? route.budget ?? DEFAULT_BUDGET;
     const hint = opts.hint || "";
     const rawKeywords = route.keywords as unknown;
     const keywords = (Array.isArray(rawKeywords) ? rawKeywords.join(" ") : String(rawKeywords || ""))
         .split(/\s+/)
         .filter(Boolean);
-    // "文件::标题前缀" 的写法只取该前缀的节；这里先归并成文件路径
-    const plain = (spec: string) => spec.split("::")[0];
-    const wanted = [...new Set([...(opts.extra || []), ...(route.must || []).map(plain), ...route.files])];
+    // "文件::前缀1/前缀2" 的写法只取该文件里标题命中任一前级的节
+    const parseSpec = (spec: string) => {
+        const [file, prefixRaw] = spec.split("::");
+        const prefixes = prefixRaw ? prefixRaw.split("/").map((p) => norm(p)).filter(Boolean) : null;
+        return { file, prefixes };
+    };
+    // must = 承重内容：小节无条件保底装入，不参与分数竞争，防止被小节点挤掉
+    const mustMap = new Map<string, string[] | null>();
+    for (const spec of route.must || []) {
+        const { file, prefixes } = parseSpec(spec);
+        mustMap.set(file, prefixes);
+    }
+    const optionalSpecs = [...new Set([...(opts.extra || []), ...route.files.map((f) => parseSpec(f).file)])];
 
-    type Pick = { file: string; sec: SkillSection; score: number; order: number };
+    type Pick = { file: string; sec: SkillSection; score: number; order: number; must: boolean };
     const picks: Pick[] = [];
     const skipped: string[] = [];
 
-    wanted.forEach((file, fileOrder) => {
+    const matchPrefix = (title: string, prefixes: string[] | null) =>
+        !prefixes || prefixes.some((p) => norm(title).startsWith(p));
+
+    const pushSections = (file: string, sections: SkillSection[], prefixes: string[] | null, order: number, must: boolean) => {
+        const ranked = sections
+            .filter((sec) => matchPrefix(sec.title, prefixes))
+            .map((sec) => ({ file, sec, score: scoreSection(sec, keywords, hint), order, must }))
+            .sort((a, b) => b.score - a.score || a.sec.i - b.sec.i);
+        if (!ranked.length) return;
+        if (must) {
+            // 必读文件：该前缀下所有小节保底装入，不只取得分最高的一节
+            for (const item of ranked) picks.push(item);
+            return;
+        }
+        // 备选文件：至少取一节，其余只收得分大于 0 的
+        picks.push(ranked[0]);
+        for (const item of ranked.slice(1)) {
+            if (item.score > 0) picks.push(item);
+        }
+    };
+
+    [...mustMap.keys()].forEach((file, order) => {
         const meta = index.files[file];
         if (!meta) {
             skipped.push(`${file}（索引里没有这份）`);
             return;
         }
-        const ranked = meta.sections
-            .map((sec) => ({ file, sec, score: scoreSection(sec, keywords, hint), order: fileOrder }))
-            .sort((a, b) => b.score - a.score || a.sec.i - b.sec.i);
-        // 至少取一节，保证这个文件不被整份跳过
-        const take = ranked[0];
-        if (take) picks.push(take);
-        for (const item of ranked.slice(1)) {
-            if (item.score > 0) picks.push(item);
+        pushSections(file, meta.sections, mustMap.get(file) || null, order, true);
+    });
+    optionalSpecs.forEach((file, fileOrder) => {
+        const meta = index.files[file];
+        if (!meta) {
+            skipped.push(`${file}（索引里没有这份）`);
+            return;
         }
+        pushSections(file, meta.sections, null, mustMap.size + fileOrder, false);
     });
 
-    // 装填：分数高的先占预算，但输出时按原顺序拼，保证读起来连贯
-    picks.sort((a, b) => b.score - a.score || a.order - b.order);
+    // 装填：必读节先占预算，备选节再按分数补；输出时按原顺序拼，保证读起来连贯
+    picks.sort((a, b) => Number(b.must) - Number(a.must) || b.score - a.score || a.order - b.order);
     const chosen: Pick[] = [];
     let used = 0;
     for (const p of picks) {
@@ -193,11 +245,14 @@ async function readSectionText(index: SkillIndex, file: string, sec: SkillSectio
     let lines = fileCache.get(file);
     if (!lines) {
         try {
-            const res = await fetch(`${skillBase()}/${file}`);
+            // 带上索引版本：重新构建后 builtAt 变了，浏览器缓存里的旧正文自动作废
+            const ver = encodeURIComponent(String(index.builtAt || ""));
+            const res = await fetch(`${skillBase()}/${file}${ver ? `?v=${ver}` : ""}`);
             if (!res.ok) throw new Error(String(res.status));
             lines = (await res.text()).split("\n");
             fileCache.set(file, lines);
-        } catch {
+        } catch (err) {
+            console.warn(`[skill-loader] 技能节文本读取失败：${file}`, err);
             return `（读取失败：${file}）`;
         }
     }
@@ -226,12 +281,24 @@ export async function searchSections(query: string, limit = 8) {
     return hits.sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
-/** 覆盖率：每份文件是否至少被一个动作路由引用 */
+/** "文件::前缀" 的 spec 只取文件部分 */
+const specFile = (spec: string) => spec.split("::")[0];
+
+/** 汇总所有动作路由实际引用到的文件（files 与 must 都算有路），供覆盖率与单测复用 */
+export function collectRoutedFiles(routes: SkillIndex["routes"]): Set<string> {
+    const routed = new Set<string>();
+    for (const r of Object.values(routes)) {
+        for (const f of r.files) routed.add(specFile(f));
+        for (const m of r.must || []) routed.add(specFile(m));
+    }
+    return routed;
+}
+
+/** 覆盖率：每份文件是否至少被一个动作路由引用（files 与 must 都算有路） */
 export async function coverageReport() {
     const index = await loadSkillIndex();
     if (!index) return null;
-    const routed = new Set<string>();
-    for (const r of Object.values(index.routes)) for (const f of r.files) routed.add(f);
+    const routed = collectRoutedFiles(index.routes);
     const all = Object.keys(index.files);
     return {
         total: all.length,

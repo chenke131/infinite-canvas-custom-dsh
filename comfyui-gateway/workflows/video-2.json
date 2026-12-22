@@ -352,19 +352,6 @@
       "title": "SaveVideo"
     }
   },
-  "333": {
-    "class_type": "SaveImage",
-    "inputs": {
-      "images": [
-        "297",
-        0
-      ],
-      "filename_prefix": "ComfyUI"
-    },
-    "_meta": {
-      "title": "SaveImage"
-    }
-  },
   "346": {
     "class_type": "MiniMaxH3ClearCache",
     "inputs": {

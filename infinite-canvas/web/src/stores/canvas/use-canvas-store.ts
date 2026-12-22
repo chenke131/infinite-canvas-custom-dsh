@@ -47,6 +47,24 @@ const CANVAS_STORE_KEY = "infinite-canvas:canvas_store";
 type PersistedCanvasState = Pick<CanvasStore, "projects" | "deletedProjects">;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let queuedPersistState: PersistedCanvasState | null = null;
+let pendingValue: StorageValue<CanvasStore> | null = null;
+let writeQueue: Promise<unknown> = Promise.resolve();
+
+/** 把未落库的防抖写立即刷到 IndexedDB；离开页面 / 切换路由前调用，避免编辑丢失。 */
+export function flushCanvasPersistence() {
+    if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+    }
+    if (pendingValue) {
+        const value = pendingValue;
+        pendingValue = null;
+        const write = writeQueue.then(() => localForageStorage.setItem(CANVAS_STORE_KEY, JSON.stringify(value)));
+        writeQueue = write.catch(() => undefined);
+        return write;
+    }
+    return writeQueue;
+}
 
 const canvasStorage: PersistStorage<CanvasStore> = {
     getItem: async (name) => {
@@ -60,14 +78,21 @@ const canvasStorage: PersistStorage<CanvasStore> = {
         const nextState = value.state as PersistedCanvasState;
         if (queuedPersistState && queuedPersistState.projects === nextState.projects && queuedPersistState.deletedProjects === nextState.deletedProjects) return;
         queuedPersistState = nextState;
+        pendingValue = value;
         if (saveTimer) clearTimeout(saveTimer);
         saveTimer = setTimeout(() => {
             saveTimer = null;
-            void localForageStorage.setItem(name, JSON.stringify(value));
+            void flushCanvasPersistence();
         }, 400);
     },
     removeItem: (name) => localForageStorage.removeItem(name),
 };
+
+// 页面隐藏 / 关闭 / 进入 bfcache 时把还在防抖里的写刷下去，否则重启浏览器读到的是旧稿。
+if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", () => void flushCanvasPersistence());
+    window.addEventListener("beforeunload", () => void flushCanvasPersistence());
+}
 
 export const useCanvasStore = create<CanvasStore>()(
     persist(

@@ -582,11 +582,19 @@ export function createRegistry({ dir, maxWorkflowBytes = 5 * 1024 * 1024, logger
         .filter(Boolean)
         .map((sourcePath) => path.resolve(dir, sourcePath)),
     );
-    const files = (await fsp.readdir(dir)).filter((file) => file.toLowerCase().endsWith(".json") && file !== REGISTRY_FILE && !usedFiles.has(file));
+    // 备份工作流（含 .bak-firstframe-205 这类 bak 夹在文件名中段的命名）不进注册表。
+    const BACKUP_FILE_RE = /[-.]bak(?:[-.]|$)/i;
+    const files = (await fsp.readdir(dir)).filter((file) => {
+      if (!file.toLowerCase().endsWith(".json") || file === REGISTRY_FILE) return false;
+      if (usedFiles.has(file)) return false;
+      if (BACKUP_FILE_RE.test(path.basename(file, path.extname(file)))) return false;
+      return true;
+    });
     const summary = { added: [], skipped: [], failed: [] };
     for (const file of files) {
       const absolute = path.resolve(dir, file);
       if (usedSources.has(absolute)) continue;
+      if (BACKUP_FILE_RE.test(path.basename(file, path.extname(file)))) continue;
       try {
         const result = await importWorkflow({ path: absolute, overwrite: false });
         summary.added.push(result.workflow.name);

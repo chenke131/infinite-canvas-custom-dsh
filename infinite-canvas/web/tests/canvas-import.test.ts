@@ -75,13 +75,24 @@ test("rejects missing archived media before writing or importing", async () => {
     expect(deps.imported.length).toBe(0);
 });
 
-test("rejects a project whose media manifest is incomplete", async () => {
+test("allows a project with an incomplete media manifest but reports the missing references", async () => {
     const deps = dependencies();
     const item = exportItem(project());
     const zip = archive([{ ...item, files: [] }]);
-    await expect(importCanvasProjects(zip, deps.handlers)).rejects.toThrow("references missing media");
+    const result = await importCanvasProjects(zip, deps.handlers);
+    expect(result.importedIds.length).toBe(1);
+    expect(result.missingAtExport).toContain("image:existing");
     expect(deps.writes.size).toBe(0);
-    expect(deps.imported.length).toBe(0);
+});
+
+test("reports videoUrl and images[] references missing from the archive (S01 clip loss scenario)", async () => {
+    const deps = dependencies();
+    const source = project();
+    source.nodes[0].metadata!.videoUrl = "shot-S01:clipkey123456";
+    const item = exportItem(source, "files/image.png"); // 只打包了图片，成片键没随包带走
+    const zip = archive([item]);
+    const result = await importCanvasProjects(zip, deps.handlers);
+    expect(result.missingAtExport).toContain("shot-S01:clipkey123456");
 });
 
 test("remaps every reference and never reuses keys across imported projects", async () => {

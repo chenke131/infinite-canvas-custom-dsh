@@ -1819,7 +1819,8 @@ export function createResourceManager({ config, setup, registry, logger, workflo
                 resourceId: id,
             });
         }
-        if (String(workflowId).startsWith("video-h3-")) {
+        // 只有该工作流确实依赖 TRT VAE engine 时才探测 tensorrt；旧索引/自定义包不带这条依赖就不该报。
+        if (String(workflowId).startsWith("video-h3-") && ids.has("h3_trt_vae_decoder_engine")) {
             const python = comfyPythonForBake(comfyRoot());
             const tensorrt = python ? pipImportStatus(python, "tensorrt", { distribution: "tensorrt" }) : null;
             // 快速探测超时/无法确认时不误杀；只有明确未安装才给出可执行提示。

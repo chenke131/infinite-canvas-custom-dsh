@@ -26,6 +26,9 @@ function publicTask(task) {
     mimeType: task.mimeType || null,
     bytes: task.bytes || 0,
     error: task.error || null,
+    // 断点续跑：失败/被重启打断的任务保留原始请求，允许一键重放。
+    retryable: Boolean(task.retryInfo && ["failed", "cancelled"].includes(task.status)),
+    retryInfo: task.retryInfo || null,
   };
 }
 
@@ -131,6 +134,14 @@ export function createTaskStore({ dataDir, logger, retentionDays = 0, maxTasks =
           task.status = "failed";
           task.error = "网关在任务完成前重启";
           task.completedAt = nowIso();
+          // 断点续跑：请求文本（prompt/参数/参考文件名）都还在，标记可重试。
+          // 参考图/音频文件需用户重新上传，所以不假装能全自动重放。
+          task.retryInfo = task.retryInfo || {
+            endpoint: "/v1/videos",
+            request: task.request || {},
+            reason: "网关重启打断",
+            needReupload: Boolean((task.request?.images || []).length || (task.request?.videos || []).length || (task.request?.audios || []).length),
+          };
         }
         if (task.status === "completed" && (!task.file || !fs.existsSync(task.file))) {
           task.status = "failed";
@@ -153,7 +164,7 @@ export function createTaskStore({ dataDir, logger, retentionDays = 0, maxTasks =
     return [...tasks.values()].map(publicTask).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
 
-  function create({ model, request = {} } = {}) {
+  function create({ model, request = {}, retryInfo = null } = {}) {
     const task = {
       id: randomId("task_"),
       object: "video",
@@ -161,6 +172,7 @@ export function createTaskStore({ dataDir, logger, retentionDays = 0, maxTasks =
       progress: 0,
       model,
       request,
+      retryInfo,
       createdAt: nowIso(),
       updatedAt: nowIso(),
       completedAt: null,
@@ -303,6 +315,39 @@ export function createTaskStore({ dataDir, logger, retentionDays = 0, maxTasks =
     return { total: active.length, timedOut: outcome === "timeout" };
   }
 
+  /**
+   * 给一个失败/取消的任务补上「可重放」信息，供一键重试。
+   * request 已经存了 prompt/参数/参考文件名；needReupload 提醒调用方参考文件要重新上传。
+   */
+  function markRetryable(id, { endpoint = "/v1/videos", reason = "任务失败", needReupload, request } = {}) {
+    const task = tasks.get(id);
+    if (!task) return null;
+    if (!["failed", "cancelled"].includes(task.status)) return null;
+    const snapshot = request || task.request || {};
+    const refs = [...(snapshot.images || []), ...(snapshot.videos || []), ...(snapshot.audios || [])];
+    task.retryInfo = {
+      endpoint,
+      request: snapshot,
+      reason,
+      needReupload: typeof needReupload === "boolean" ? needReupload : refs.length > 0,
+      markedAt: nowIso(),
+    };
+    task.updatedAt = nowIso();
+    void persistNow();
+    return publicTask(task);
+  }
+
+  function retryInfoOf(id) {
+    const task = tasks.get(id);
+    if (!task) return null;
+    if (!["failed", "cancelled"].includes(task.status)) return null;
+    return task.retryInfo || { endpoint: "/v1/videos", request: task.request || {}, needReupload: true, reason: task.error || "任务未完成" };
+  }
+
+  function retryableTasks() {
+    return list().filter((task) => task.retryable);
+  }
+
   function contentPath(id) {
     const task = tasks.get(id);
     if (!task?.file) return null;
@@ -311,5 +356,5 @@ export function createTaskStore({ dataDir, logger, retentionDays = 0, maxTasks =
     return resolved.startsWith(`${root}${path.sep}`) && fs.existsSync(resolved) ? resolved : null;
   }
 
-  return { load, create, enqueue, get, list, cancel, cancelInFlight, contentPath, publicTask, saveOutput, persistNow, cleanup };
+  return { load, create, enqueue, get, list, cancel, cancelInFlight, contentPath, publicTask, saveOutput, persistNow, cleanup, markRetryable, retryInfoOf, retryableTasks };
 }

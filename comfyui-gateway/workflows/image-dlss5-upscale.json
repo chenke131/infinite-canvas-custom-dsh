@@ -1,4 +1,17 @@
 {
+  "5": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "29",
+        0
+      ],
+      "filename_prefix": "DLSS5/Image"
+    },
+    "_meta": {
+      "title": "保存超分图"
+    }
+  },
   "29": {
     "class_type": "DLSSNR_Image",
     "inputs": {
@@ -77,19 +90,6 @@
     },
     "_meta": {
       "title": "PreviewImage"
-    }
-  },
-  "5": {
-    "class_type": "SaveImage",
-    "inputs": {
-      "images": [
-        "29",
-        0
-      ],
-      "filename_prefix": "DLSS5/Image"
-    },
-    "_meta": {
-      "title": "保存超分图"
     }
   }
 }

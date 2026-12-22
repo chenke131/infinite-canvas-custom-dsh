@@ -6,7 +6,7 @@
     },
     "class_type": "UNETLoader",
     "_meta": {
-      "title": "UNet加载器"
+      "title": "UNet加载器 2"
     }
   },
   "165": {
@@ -17,7 +17,7 @@
     },
     "class_type": "CLIPLoader",
     "_meta": {
-      "title": "加载CLIP"
+      "title": "加载CLIP 3"
     }
   },
   "166": {
@@ -26,7 +26,7 @@
     },
     "class_type": "VAELoader",
     "_meta": {
-      "title": "加载VAE"
+      "title": "加载VAE 1"
     }
   },
   "167": {
@@ -37,7 +37,7 @@
     },
     "class_type": "ResolutionSelector",
     "_meta": {
-      "title": "分辨率选择器"
+      "title": "分辨率选择器 3"
     }
   },
   "168": {
@@ -50,7 +50,7 @@
     },
     "class_type": "ComfyMathExpression",
     "_meta": {
-      "title": "数学表达式"
+      "title": "数学表达式 3"
     }
   },
   "170": {
@@ -59,7 +59,7 @@
     },
     "class_type": "VAELoader",
     "_meta": {
-      "title": "加载VAE"
+      "title": "加载VAE 2"
     }
   },
   "171": {
@@ -68,7 +68,7 @@
     },
     "class_type": "PrimitiveFloat",
     "_meta": {
-      "title": "浮点数"
+      "title": "浮点数 2"
     }
   },
   "172": {
@@ -92,7 +92,7 @@
     },
     "class_type": "BasicScheduler",
     "_meta": {
-      "title": "基本调度器"
+      "title": "基本调度器 2"
     }
   },
   "182": {
@@ -106,7 +106,7 @@
     },
     "class_type": "LoraLoaderModelOnly",
     "_meta": {
-      "title": "LoRA加载器（仅模型）"
+      "title": "LoRA加载器 2"
     }
   },
   "193": {
@@ -119,7 +119,7 @@
     },
     "class_type": "ModelAttentionBackend",
     "_meta": {
-      "title": "模型注意力后端"
+      "title": "模型注意力后端 2"
     }
   },
   "196": {
@@ -189,8 +189,8 @@
   },
   "290": {
     "inputs": {
-      "prompt_zh": "A cinematic shot based on the provided reference images.",
-      "prompt_en": "A cinematic shot based on the provided reference images.",
+      "prompt_zh": "subject_definitions:\n<Subject 1> is the tavern doorway at night in the rain in <Picture 1>: seen from inside the tavern, the rammed-earth wall on the left with one soaked red paper strip faded to pinkish white hanging limp, the wooden door frame at the centre with its worn threshold raised two fingers above the yard outside, the long wooden table entering from the right foreground carrying one coarse earthenware cup at the far end of the board, one overturned coarse earthenware jug with its mouth pointing outward, an open blue-and-white checked cloth bundle and a few wet banknotes and coins, an eave above dripping a continuous curtain of rain, and beyond it a sunken muddy yard holding three water-filled puddles and a black rain-blurred street with one crooked tree.\n<Subject 2> is the fourteen-year-old boy in <Picture 2>, full body: thin, narrow-shouldered, hard jawline, short messy black hair, sun-yellowed skin, an off-white coarse cotton mandarin-collar short-sleeve jacket with five dark wooden buttons and the top one at the collar, a dark blue cloth sash tied in front with two frayed ends, dark blue coarse trousers rolled above the ankles, barefoot.\n<Subject 3> is the coarse earthenware cup in <Picture 3>, tabletop scale: matte dark-brown unglazed clay, a whitened rim, a shallow hand-thrown swirl on the body, a thick wall, filled to the brim with pale amber wine.\n\nsummary:\n[reference generation] One continuous ten-second beat at the tavern doorway in the rain: <Subject 2> sits at the innermost end of the table holding <Subject 3>, then tips it back and drinks it down in one pull while the cough stays locked behind closed lips, all inside <Subject 1>.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - the earthen wall, red paper strip, door frame and threshold, the long table with its objects, the dripping eave, three puddles, the crooked tree.\n<Subject 2> (appears in [Shot 1]): fully_preserved - thin build, hard jawline, messy black hair, off-white jacket, dark blue sash, rolled trousers, bare feet.\n<Subject 3> (appears in [Shot 1]): fully_preserved - the matte dark-brown unglazed clay, the whitened rim, the hand-thrown swirl, tabletop scale.\n\ndetailed_description:\n[Shot 1] A medium shot held as a slow push in, 47° 对角线视场角，机位在长桌东侧后方、齐腰高度，朝门口平视，摄影机沿同一条轴从 1.8 米物理推进到 0.9 米、焦段不变：<Subject 1> 的夯土墙、红纸条、门框与门槛在画面左与中部，长桌占右三分之一；<Subject 2> 坐在长桌最里端的长凳上，躯干朝桌、脸略低，右手握着 <Subject 3>，握到指节发白，左手五指平摊压住桌板木纹，眼睛落在酒面的浮光上、眼珠小幅漂移、眨眼又短又密；接着左手从桌板收下去落到膝头，随后右手抬杯送向嘴边，肘先起、腕后翻，头跟着往后走，颈子一送到底，喉结上下滚两下，一杯闷完；随后眼睛猛地闭紧，下颌咬死，肩膀向上跳两下，两声咳嗽压在闭紧的嘴唇后面没有出来，右腕横着抹一把嘴，手背在唇上停半拍才离开。\n\noverall_soundscape:\n雨点密集砸在土院子、木檐与桌板上，三个水洼里落水声不断，檐水成帘往下砸出一道连续的低响，酒馆更深处有人说话、糊成一片分不清字。\n\nnon_diegetic_music:\nN/A",
+      "prompt_en": "subject_definitions:\n<Subject 1> is the tavern doorway at night in the rain in <Picture 1>: seen from inside the tavern, the rammed-earth wall on the left with one soaked red paper strip faded to pinkish white hanging limp, the wooden door frame at the center with its worn threshold raised two fingers above the yard outside, the long wooden table entering from the right foreground carrying one coarse earthenware cup at the far end of the board, one overturned coarse earthenware jug with its mouth pointing outward, an open blue-and-white checked\n\ncloth bundle and a few wet banknotes and coins, an eave above dripping a continuous curtain of rain, and beyond it a sunken muddy yard holding three water-filled puddles and a black rain-blurred street with one crooked tree. <Subject 2> is the fourteen-year-old boy in <Picture 2>, full body: thin, narrow-shouldered, hard jawline, short messy black hair, sun-yellowed skin, an off-white coarse cotton mandarin-collar short-sleeve jacket with five dark wooden buttons and the top one at the collar, a dark blue cloth sash tied in front with two frayed ends\n\ned ends, dark blue coarse trousers rolled above the ankles, barefoot. <Subject 3> is the coarse earthenware cup in <Picture 3>, tabletop scale: matte dark-brown unglazed clay, a whitened rim, a shallow hand-thrown swirl on the body, a thick wall, filled to the brim with pale amber wine.\n\nsummary:\n[reference generation] One continuous ten-second beat at the tavern doorway in the rain: <Subject 2> sits at the innermost end of the table holding <Subject 3>, then tips it back and drinks it down in one pull while the cough stays locked behind closed lips, all inside <Subject 1>.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - the earthen wall, red paper strip, door frame and threshold, the long table with its objects, the dripping eave, three puddles, the crooked tree.\n<Subject 2> (appears in [Shot 1]): fully_preserved - thin build, hard jawline, messy black hair, off-white jacket, dark blue sash, rolled trousers, bare feet.\n<Subject 3> (appears in [Shot 1]): fully_preserved - the matte dark-brown unglazed clay, the whitened rim, the hand-thrown swirl, tabletop scale.\n\ndetailed_description:\n[Shot 1] A medium shot held as a slow push in, 47° diagonal field of view, camera positioned at waist height at the southeast rear side of the long table, looking straight toward the door, camera physically moves along the same axis from 1.8 meters to 0.9 meters without changing focal length: <Subject 1> the rammed earth walls, red paper strips, door frame, and threshold are in the left and middle of the frame, the long table occupies the right third; <Subject 2> sitting at the far end of the long bench, torso facing the table, head slightly lowered, right hand holding <Subject 3>, knuckles white from gripping, left hand fingers spread flat pressing on the grain of the table, eyes on the reflection on the surface of the wine, pupils slightly shifting, blinking short and frequent; then left hand lowers from the table to the lap, followed by right hand lifting the cup to the mouth, elbow lifts first, wrist flips second, head moves back, neck fully extends, Adam’s apple rolls up and down twice, finishes the cup in silence; then eyes suddenly shut tight, jaw clenched, shoulders jump twice, two coughs suppressed behind the tightly closed lips, right wrist wipes across the mouth horizontally, back of hand pausing half a beat on the lips before leaving.\n\noverall_soundscape:\nRaindrops densely hitting the earthen courtyard, wooden eaves, and table surface, constant splashes in three puddles, eaveswater falling in a curtain-like stream producing a continuous low sound, voices from deeper in the tavern blending indistinctly, words unclear.\n\nnon_diegetic_music:\nN/A",
       "width": [
         "167",
         0
@@ -226,30 +226,6 @@
       ],
       "ref_images.ref_image_2": [
         "506",
-        0
-      ],
-      "ref_images.ref_image_3": [
-        "540",
-        0
-      ],
-      "ref_images.ref_image_4": [
-        "541",
-        0
-      ],
-      "ref_images.ref_image_5": [
-        "542",
-        0
-      ],
-      "ref_images.ref_image_6": [
-        "543",
-        0
-      ],
-      "ref_images.ref_image_7": [
-        "544",
-        0
-      ],
-      "ref_images.ref_image_8": [
-        "545",
         0
       ]
     },
@@ -368,19 +344,6 @@
     "class_type": "SaveVideo",
     "_meta": {
       "title": "保存视频"
-    }
-  },
-  "333": {
-    "inputs": {
-      "filename_prefix": "ComfyUI",
-      "images": [
-        "297",
-        0
-      ]
-    },
-    "class_type": "SaveImage",
-    "_meta": {
-      "title": "保存图像"
     }
   },
   "346": {
@@ -505,60 +468,6 @@
     "class_type": "LoadImage",
     "_meta": {
       "title": "ref_image_0"
-    }
-  },
-  "540": {
-    "inputs": {
-      "image": "ENV-901.png"
-    },
-    "class_type": "LoadImage",
-    "_meta": {
-      "title": "ref_image_3"
-    }
-  },
-  "541": {
-    "inputs": {
-      "image": "ENV-901.png"
-    },
-    "class_type": "LoadImage",
-    "_meta": {
-      "title": "ref_image_4"
-    }
-  },
-  "542": {
-    "inputs": {
-      "image": "ENV-901.png"
-    },
-    "class_type": "LoadImage",
-    "_meta": {
-      "title": "ref_image_5"
-    }
-  },
-  "543": {
-    "inputs": {
-      "image": "ENV-901.png"
-    },
-    "class_type": "LoadImage",
-    "_meta": {
-      "title": "ref_image_6"
-    }
-  },
-  "544": {
-    "inputs": {
-      "image": "ENV-901.png"
-    },
-    "class_type": "LoadImage",
-    "_meta": {
-      "title": "ref_image_7"
-    }
-  },
-  "545": {
-    "inputs": {
-      "image": "ENV-901.png"
-    },
-    "class_type": "LoadImage",
-    "_meta": {
-      "title": "ref_image_8"
     }
   }
 }

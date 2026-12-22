@@ -277,7 +277,12 @@ export async function cleanupUnusedImages(usedData: CleanupUsedData) {
 /** 存档里可能携带图片键的字段名。少写一个，那个字段的图就会被当成无主文件清掉。 */
 const IMAGE_KEY_FIELDS = ["storageKey", "coverImage", "previewStorageKey", "imageKey"] as const;
 
-export function collectImageStorageKeys(value: unknown, keys = new Set<string>()) {
+export function collectImageStorageKeys(value: unknown, keys = new Set<string>()): Set<string> {
+    // 兜底：任何字段、任何数组元素（例如设定卡的多版本图 images[]）里出现 `image:` 键都算在用
+    if (typeof value === "string") {
+        if (/^image:[A-Za-z0-9_-]{6,}$/.test(value)) keys.add(value);
+        return keys;
+    }
     if (!value || typeof value !== "object") return keys;
     const record = value as Record<string, unknown>;
     for (const field of IMAGE_KEY_FIELDS) {

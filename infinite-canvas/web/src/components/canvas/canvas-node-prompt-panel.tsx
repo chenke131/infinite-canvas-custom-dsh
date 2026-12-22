@@ -24,7 +24,7 @@ import { PromptOptimizeOptions, type PromptOptimizeTarget } from "./prompt-optim
 import { abortCaptionJob, hasCaptionJob, registerCaptionJob, releaseCaptionJob } from "@/lib/canvas/caption-jobs";
 import { abortPromptOptimizeJob, hasPromptOptimizeJob, registerPromptOptimizeJob, releasePromptOptimizeJob } from "@/lib/canvas/prompt-optimize-jobs";
 import { usePromptCapabilities } from "@/hooks/use-prompt-capabilities";
-import { resolveEntityPrompt } from "@/lib/studio/entity-mentions";
+import { resolveEntityPrompt, stripEntityBlocks } from "@/lib/studio/entity-mentions";
 import type { StudioEntity } from "@/types/studio";
 import { STUDIO_ENTITY_KIND_LABEL } from "@/types/studio";
 import { createPortal } from "react-dom";
@@ -65,8 +65,9 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
     const theme = useCanvasTheme();
     const mode = modeOverride ?? defaultMode(node.type);
     const config = buildNodeConfig(globalConfig, node, mode);
-    // 正文直接提到设定卡名字时，默认自动把卡片内容带上；可在这个节点上关掉。
-    const entityAutoRefs = node.metadata?.entityAutoRefs !== false;
+    // 默认不自动带设定卡：正文提到名字不再追加卡片块，只有显式 @卡名 才展开。
+    // 自动追加会把【人物·X】拼到提示词末尾，覆盖正文人物设定（老头被写成壮汉）；需要的节点可单独打开。
+    const entityAutoRefs = node.metadata?.entityAutoRefs === true;
     const inheritedReferenceNodes = useMemo(() => {
         const references = node.metadata?.references || [];
         if (!references.length) return [];
@@ -260,8 +261,8 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
     const submit = () => {
         const raw = draft.trim();
         if (!raw || isRunning) return;
-        // 设定卡在这里展开：@名称 原地展开；正文里直接提到的名字，卡片内容追加到末尾。
-        const expanded = resolveEntityPrompt(raw, entities, { auto: entityAutoRefs });
+        // 正文里若已存着卡片块，先切掉再展开——避免【人物·X】被一路带进生成；@名称 仍原地展开。
+        const expanded = resolveEntityPrompt(stripEntityBlocks(raw), entities, { auto: entityAutoRefs });
         const text = expanded.text.trim();
         if (expanded.unresolved.length) {
             message.warning(`未找到设定卡：${expanded.unresolved.map((name) => `@${name}`).join("、")}`);
@@ -864,7 +865,7 @@ const ENTITY_KIND_TINT: Record<StudioEntity["kind"], string> = {
 };
 
 function EntityMentionHint({ draft, entities, thumbs, theme, auto, onToggleAuto }: { draft: string; entities: StudioEntity[]; thumbs: Record<string, string>; theme: ReturnType<typeof useCanvasTheme>; auto: boolean; onToggleAuto: () => void }) {
-    const result = useMemo(() => resolveEntityPrompt(draft, entities, { auto }), [draft, entities, auto]);
+    const result = useMemo(() => resolveEntityPrompt(stripEntityBlocks(draft), entities, { auto }), [draft, entities, auto]);
     if (!entities.length) return null;
     const injected = Math.max(0, result.text.trim().length - draft.trim().length);
     const empty = !result.used.length && !result.auto.length && !result.unresolved.length;

@@ -130,7 +130,7 @@ export function StudioSkillEditor({ skill, theme, onClose, onSave }: Props) {
                     <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                         <span style={labelStyle}>场次头识别规则（一行一条正则，留空用通用规则）</span>
                         <textarea value={patterns} onChange={(event) => setPatterns(event.target.value)} rows={5} spellCheck={false} style={{ ...inputStyle, resize: "vertical", fontFamily: "ui-monospace, Consolas, monospace", fontSize: 11 }} />
-                        <span style={hintStyle}>例：<code>^P\s*\d{"{1,3}"}\b</code> 认 P01/P02；<code>^第\s*\d+\s*段</code> 认「第 3 段」；<code>^分场\s*\d+[：:]</code> 认「分场1：」。写错的正则会自动跳过。</span>
+                        <span style={hintStyle}>例：<code>^S\s*\d{"{1,3}"}\b</code> 认 S01/S02（旧稿 P01 同一段）；<code>^第\s*\d+\s*段</code> 认「第 3 段」；<code>^分场\s*\d+[：:]</code> 认「分场1：」。写错的正则会自动跳过。</span>
                     </label>
 
                     <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>

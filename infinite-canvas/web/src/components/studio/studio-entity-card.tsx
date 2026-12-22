@@ -46,6 +46,8 @@ type Props = {
     onGenerate: (entity: StudioEntity) => void;
     onEdit: (entity: StudioEntity) => void;
     onDelete: (entity: StudioEntity) => void;
+    /** 上传本地图片当这张卡的资产图（不重新生成） */
+    onUploadCover?: (entity: StudioEntity) => void;
     /** 点图放大看细节（没有图时不触发） */
     onPreview?: (url: string, name: string) => void;
     /** 绑音色（四卡型的音色卡，先记在卡上，出片时按人取） */
@@ -55,7 +57,7 @@ type Props = {
     onPlayVoice?: (entity: StudioEntity) => void;
 };
 
-export function StudioEntityCard({ entity, theme, onGenerate, onEdit, onDelete, onPreview, onSetVoice, onUploadVoice, onPlayVoice }: Props) {
+export function StudioEntityCard({ entity, theme, onGenerate, onEdit, onDelete, onUploadCover, onPreview, onSetVoice, onUploadVoice, onPlayVoice }: Props) {
     const [hovered, setHovered] = useState(false);
     const [copied, setCopied] = useState(false);
     const { url: imageUrl, missing } = useStoredImage(entity.coverImage);
@@ -178,7 +180,7 @@ export function StudioEntityCard({ entity, theme, onGenerate, onEdit, onDelete, 
                                 type="button"
                                 onClick={() => {
                                     const current = entity.fields.find((field) => String(field.label || "").trim() === "音色")?.value || "";
-                                    const next = window.prompt("这个角色的音色（如：低沉男声，四十岁，语速慢、尾音下沉）", current);
+                                    const next = window.prompt("这个角色的音频提示词／音色（只写音色：性别年龄感、音区厚薄、音质、音量、咬字、口音，60–120 字；不写情绪、停顿、表演指令。如：中年男声，音区中偏低，胸腔共鸣，音质偏亮，音量中等偏大，咬字清楚偏硬，北方口音）", current);
                                     if (next === null) return;
                                     onSetVoice(entity, next.trim());
                                 }}
@@ -285,6 +287,25 @@ export function StudioEntityCard({ entity, theme, onGenerate, onEdit, onDelete, 
                     >
                         {entity.coverImage ? "重新生成" : "生成"}
                     </button>
+                    {onUploadCover ? (
+                        <button
+                            type="button"
+                            onClick={() => onUploadCover(entity)}
+                            title="上传本地现成的图片当这张卡的资产图，不重新生成"
+                            style={{
+                                width: 46,
+                                height: 26,
+                                borderRadius: 6,
+                                cursor: "pointer",
+                                border: `1px solid ${theme.node.stroke}`,
+                                background: "transparent",
+                                color: theme.node.muted,
+                                fontSize: 12,
+                            }}
+                        >
+                            上传
+                        </button>
+                    ) : null}
                     <button
                         type="button"
                         onClick={() => onEdit(entity)}

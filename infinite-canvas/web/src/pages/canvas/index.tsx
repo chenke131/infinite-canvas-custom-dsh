@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { App, Button } from "antd";
+import { App, Button, Modal } from "antd";
 import { Download, FileUp, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -38,12 +38,50 @@ export default function CanvasPage() {
         navigate(`/canvas/${id}${agentQuery}${agentHash}`, { replace: Boolean(agentHash) });
     };
     const createAndEnter = () => enterProject(createProject(t("canvas.defaultTitle", { count: projects.length + 1 })));
+    const exportSelected = async () => {
+        const chosen = projects.filter((project) => selectedIds.includes(project.id));
+        if (!chosen.length) return;
+        const name = `${t("canvas.title")}-${chosen.length}`;
+        // 先导出并拿到引用检查结论：缺的成片/图片不再静默跳过，导出后明确告诉用户哪几个没打包。
+        const result = await exportCanvasProjects(chosen, name);
+        if (result.totalMissing > 0) {
+            Modal.warning({
+                title: t("canvas.exportWarn.missingTitle"),
+                content: (
+                    <div className="space-y-1">
+                        <p>{t("canvas.exportWarn.missingHint", { count: result.totalMissing })}</p>
+                        {result.checks
+                            .filter((check) => check.missingCount)
+                            .map((check) => (
+                                <p key={check.checkedAt} className="break-all font-mono text-xs">
+                                    {check.missing.join("、")}
+                                </p>
+                            ))}
+                    </div>
+                ),
+                width: 560,
+            });
+        }
+    };
+
     const importCanvas = async (file?: File) => {
         if (!file) return;
         try {
             const zip = await readZip(file);
-            const importedIds = await importCanvasProjects(zip, { importProject, deleteProjects, setImageBlob, setMediaBlob, deleteStoredImages, deleteStoredMedia });
-            message.success(t("canvas.imported", { count: importedIds.length }));
+            const result = await importCanvasProjects(zip, { importProject, deleteProjects, setImageBlob, setMediaBlob, deleteStoredImages, deleteStoredMedia });
+            message.success(t("canvas.imported", { count: result.importedIds.length }));
+            if (result.missingAtExport.length) {
+                Modal.warning({
+                    title: t("canvas.importWarn.missingTitle"),
+                    content: (
+                        <div className="space-y-1">
+                            <p>{t("canvas.importWarn.missingHint", { count: result.missingAtExport.length })}</p>
+                            <p className="break-all font-mono text-xs">{result.missingAtExport.join("、")}</p>
+                        </div>
+                    ),
+                    width: 560,
+                });
+            }
         } catch {
             message.error(t("canvas.importFailed"));
         } finally {
@@ -70,7 +108,7 @@ export default function CanvasPage() {
                     <div className="flex items-center gap-2">
                         {selectedIds.length ? (
                             <>
-                                <Button disabled={!hydrated} icon={<Download className="size-4" />} onClick={() => void exportCanvasProjects(projects.filter((project) => selectedIds.includes(project.id)), `${t("canvas.title")}-${selectedIds.length}`)}>
+                                <Button disabled={!hydrated} icon={<Download className="size-4" />} onClick={() => void exportSelected()}>
                                     {t("canvas.exportSelected")}
                                 </Button>
                                 <Button disabled={!hydrated} onClick={() => setDeleteIds(selectedIds)}>

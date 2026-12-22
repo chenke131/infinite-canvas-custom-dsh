@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import http from "node:http";
@@ -87,6 +88,9 @@ function createManager({ workspace, indexUrl = "", backupUrl = "" }) {
             comfyWorkflowsDir: "",
             resourcesIndexUrl: indexUrl,
             resourcesIndexUrlBackup: backupUrl,
+            // 隔离宿主：别通过 8188 找到正在运行的 ComfyUI 的 Python，否则每个用例都去探测真实环境，
+            // 既慢（几十秒）又随本机装没装 tensorrt 漂移。
+            comfyUrl: "http://127.0.0.1:9",
             resourcesFetchTimeoutMs: 1000,
             resourceConcurrency: 1,
         },
@@ -98,7 +102,11 @@ function createManager({ workspace, indexUrl = "", backupUrl = "" }) {
 
 async function sparseFile(file, size) {
     await fsp.mkdir(path.dirname(file), { recursive: true });
-    const handle = await fsp.open(file, "w");
+    // Windows 下 ftruncate 会真实分配簇：四视图/Krea2 模型合计近 19GB，剩余空间不足就 ENOSPC。
+    // 先标记 NTFS 稀疏文件再截断，磁盘占用近零，测试不再依赖本机剩余空间。
+    await fsp.writeFile(file, "");
+    if (process.platform === "win32") execFileSync("fsutil", ["sparse", "setflag", file]);
+    const handle = await fsp.open(file, "r+");
     try {
         await handle.truncate(Math.max(1, Number(size) || 1));
     } finally {

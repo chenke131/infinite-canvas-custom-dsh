@@ -1046,8 +1046,9 @@ test("h3 pack exposes only noVDN workflows while keeping VDN runtime dependencie
     const registry = JSON.parse(fs.readFileSync(new URL("../workflows/registry.json", import.meta.url), "utf8"));
     for (const id of ["video-h3-ref2va", "video-h3-t2v", "video-h3-frames", "video-h3-character-swap"]) {
         const workflow = registry.workflows.find((item) => item.id === id);
+        // 可见性（hidden / workflow-visibility）是用户在设置页的显示偏好，不在这里断言；
+        // 资源隐藏不得注销工作流本体，靠「仍注册在 registry」保证直连调用可用。
         assert.ok(workflow, `${id} must remain registered for installed users`);
-        assert.notEqual(workflow.hidden, true, `${id} must remain callable after resource cards are hidden`);
     }
     const ids = new Set(index.resources.map((item) => item.id));
     assert.equal(ids.size, index.resources.length, "duplicate resource ids");

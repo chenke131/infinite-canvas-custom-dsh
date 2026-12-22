@@ -251,6 +251,14 @@ export default {
         fishWhip: { bubble: "我将守护你的进程" },
         imported: "已导入 {{count}} 个画布",
         importFailed: "导入失败，请选择有效的画布压缩包",
+        exportWarn: {
+            missingTitle: "导出完成，但有文件没打包进去",
+            missingHint: "以下 {{count}} 个引用在本地已丢失，导出包里没有它们；换环境后这些成片/图片会显示为空。建议先重出对应段落再导出。",
+        },
+        importWarn: {
+            missingTitle: "导入完成，但部分文件无法找回",
+            missingHint: "这个包在导出时就缺 {{count}} 个文件，换环境后对应成片/图片会显示为空；需要回原项目重出后重新导出。",
+        },
         opening: "正在打开画布...",
         loading: "正在加载画布...",
         exportSelected: "导出选中",
@@ -389,7 +397,7 @@ export default {
         editors: {
             reset: "重置", zoomOut: "缩小", zoomIn: "放大", loading: "读取中", unknown: "未知", cancel: "取消",
             scope: "视角范围", scopeScene: "场景人物同转", scopeCharacter: "只转人物",
-            angleTitle: "AI 多角度", angleDescription: "左侧预览机位方向；结果由本地 Qwen Image 2.1 多角度工作流重新生成", orbitHint: "拖拽旋转机位 · 滚轮调距离", horizontal: "水平角度", pitch: "俯仰角度", distance: "镜头距离", lens: "广角镜头", standard: "标准", wide: "广角", aiGenerate: "AI 生成",
+            angleTitle: "AI 多角度", angleDescription: "左侧预览机位方向；结果由本地 Qwen Image 2.1 多角度工作流重新生成", orbitHint: "拖拽旋转机位 · 滚轮调距离", horizontal: "水平角度", pitch: "俯仰角度", distance: "镜头距离", lens: "广角镜头", standard: "标准", wide: "广角", aiGenerate: "AI 生成", promptLabel: "提示词", promptPlaceholder: "可补充视角约束与场景描述；不改则按当前角度自动生成", scaleLabel: "分辨率", ratioLabel: "比例", ratioSource: "跟随母图",
             upscaleTitle: "图片放大", source: "源图", targetPixels: "目标像素", maxReached: "图片已达到 4K，无需放大", targetReached: "图片已达到当前目标像素，无需放大", algorithm: "放大算法", outputSize: "输出尺寸", upscale: "生成放大图", high: "高清插值", highDescription: "适合照片和细节图", bilinear: "双线性", bilinearDescription: "平滑、速度快", nearest: "最近邻", nearestDescription: "适合像素风格",
             cropTitle: "裁剪图片", adjustCrop: "调整裁剪框", cropHint: "滚轮缩放 · 中键或空格+左键拖动画面", cropSize: "裁剪尺寸 {{size}}", ratio: "比例 {{ratio}}", original: "原图 {{width}} x {{height}}", confirmCrop: "确认裁剪", free: "自由", fixed: "固定", originalMode: "原图",
             maskTitle: "局部遮罩编辑", maskHint: "滚轮缩放 · 中键或空格+左键拖动画面 · Alt+左/右键横拖调笔刷 · Ctrl/Cmd+Z 撤回 · Ctrl/Cmd+Shift+Z 重做", brush: "画笔", erase: "擦除", undoMaskTitle: "撤回局部涂抹 (Ctrl/Cmd+Z)", undoMask: "撤回局部涂抹", redoMaskTitle: "重做局部涂抹 (Ctrl/Cmd+Shift+Z)", redoMask: "重做局部涂抹", brushSize: "笔刷大小", editInstructions: "修改要求", maskPlaceholder: "例如：把选中区域改成金属材质，保持原图光影", maskPromptRequired: "请输入修改要求", maskRequired: "请先涂抹局部区域", maskExport: "导出到画布", maskGenerate: "立刻生成",
