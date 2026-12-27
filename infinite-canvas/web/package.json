@@ -5,16 +5,12 @@
     "type": "module",
     "scripts": {
         "dev": "vite --host 0.0.0.0 --port 3000",
-        "prebuild": "node scripts/build-skill-index.mjs",
         "build": "vite build",
-        "skills:index": "node scripts/build-skill-index.mjs",
-        "skills:check": "node scripts/check-skill-load.mjs",
         "typecheck": "tsc --noEmit",
         "test": "bun test",
         "start": "vite preview --host 0.0.0.0 --port 3000",
         "format": "prettier --write .",
-        "format:check": "prettier --check .",
-        "skills:snapshot": "node scripts/snapshot-skill-sources.mjs"
+        "format:check": "prettier --check ."
     },
     "dependencies": {
         "@ant-design/icons": "^6.1.1",

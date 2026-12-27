@@ -11,52 +11,8 @@ export const DEFAULT_SCENE_PATTERNS = [
     "^\\d+\\s*[-－.]\\s*\\d+\\s*(内|外|日|夜|·|\\s)",
 ];
 
-const GENERAL_PROMPT = [
-    "你是影视剧的剧本统筹。任务是从剧本里提取「设定层」需要的实体，供后续文生图建立视觉基准。",
-    "只输出一个 JSON 对象，不要输出 markdown 代码块标记，不要任何解释文字。",
-    "",
-    "提取规则：",
-    "1. character：剧本里出现的人。name 用人名；只有称谓没有名字时保留称谓（如 老妈子）。",
-    "2. scene：地点或空间。prompt 必须写成空镜环境描述，不写人物、不写剧情。",
-    "3. prop：有戏剧功能或反复出现的物件（首饰、信件、武器、食物等）。一次性背景杂物不要提。",
-    "4. prompt 只写视觉可见的信息：外观、服饰、材质、光线、构图、景别。禁止写剧情、心理、台词。",
-    "5. prompt 长度 40 到 120 字，逗号分隔的短语，不要完整句子。",
-    "6. 同一实体只出现一次，不要重复。",
-].join("\n");
-
-// H3 提取规则以 SKILL 为唯一来源（public/skills/h3-character-bible，路由 extract.entities）。
-// 这里不再内嵌 55 行规则正文：extract.entities 的 must/files 已装载 SKILL.md、角色圣经卡、
-// 资产卡四卡型、场景模板库、物件初始状态等全部判据，模型还可用 skill_list/skill_read 按需查全文。
-
-const SEGMENTED_PROMPT = [
-    "你是漫剧/短剧的剧本统筹。这部戏是逐镜头制作的：剧本按 S01、S02、S03 这样的段号推进（旧稿里的 P01 只是同一段的旧写法，不另算一段），一段就是一个镜头单元。",
-    "任务是从剧本里提取「设定层」需要的实体，供后续文生图建立视觉基准，让同一个角色、同一个场景、同一件道具在几十段里长得一样。",
-    "只输出一个 JSON 对象，不要输出 markdown 代码块标记，不要任何解释文字。",
-    "",
-    "提取规则：",
-    "1. character：真正在画面里出场的人。只被台词提到、没入画的不建卡。称谓也算（父亲 / 母亲 / 护士），name 用剧本里的叫法。",
-    "2. scene：一段戏发生的空间。同一个空间在不同段反复出现，只建一张卡。prompt 写成空镜环境，不写人、不写剧情。",
-    "3. prop：有戏剧功能、会翻面、会贯穿多段的物件（一只碗、一双板鞋、一把钥匙）。纯背景陈设不建卡。",
-    "4. prompt 只写视觉可见信息：年龄、体型、服装款式与颜色、发型、面部显著特征、材质、光线、构图。禁止写剧情、心理、台词、情绪形容。",
-    "5. 同一角色换装/跨龄时，仍然只建一张卡，把差异写进 fields。",
-    "6. prompt 长度 40 到 120 字，逗号分隔的短语，不要完整句子。",
-    "7. 同一实体只出现一次。",
-].join("\n");
-
-const NOVEL_PROMPT = [
-    "你是小说改编的剧本统筹。输入是散文体小说片段，不是标准剧本格式。",
-    "任务是从散文里识别人、地、物，提取「设定层」实体，供后续文生图建立视觉基准。",
-    "只输出一个 JSON 对象，不要输出 markdown 代码块标记，不要任何解释文字。",
-    "",
-    "提取规则：",
-    "1. 先在脑中把散文拆成「谁在什么地方做了什么」，再抽实体；不要被长句和修饰语带偏。",
-    "2. character：有动作或有台词的人。name 用小说里的称呼；只有「他/她/那人」这类指代、无法确定是谁的，不要建卡。",
-    "3. scene：故事实际发生的空间（屋、院、街、车厢）。prompt 写成空镜环境，不写人、不写情节。",
-    "4. prop：被反复描写、被人拿在手上、推动情节的物件。环境描写里一带而过的不要建卡。",
-    "5. prompt 只写视觉可见信息：外观、服饰、材质、光线、构图、景别。禁止写心理、隐喻、情节。",
-    "6. prompt 长度 40 到 120 字，逗号分隔的短语。",
-    "7. 同一实体只出现一次。",
-].join("\n");
+// 提取规则以 SKILL 为唯一来源（路由 extract.entities）。
+// 这里不再内嵌规则正文：extract.entities 的 must/files 已装载全部判据。
 
 /**
  * 字段 label 的唯一来源。
@@ -133,8 +89,8 @@ export const PROP_FIELD_LABELS = [
 export const BUILTIN_SKILLS: StudioSkill[] = [
     {
         id: "builtin-h3",
-        name: "H3 短剧资产（四卡型）",
-        description: "按 H3 链路 L2–L4：三链原则、四层判断、P1/P2/P3 优先级，字段照资产卡模板",
+        name: "导演助理 · 资产提取",
+        description: "唯一解析方案：按场次切分，提取人物／场景／道具设定卡",
         builtin: true,
         scenePatterns: DEFAULT_SCENE_PATTERNS,
         systemPrompt: "",
@@ -149,117 +105,18 @@ export const BUILTIN_SKILLS: StudioSkill[] = [
         includeProps: true,
         bilingualNames: true,
     },
-    {
-        id: "builtin-general",
-        name: "通用影视剧本",
-        description: "标准剧本格式，按「场次/第N场」切场，人物场景道具都抽",
-        builtin: true,
-        scenePatterns: DEFAULT_SCENE_PATTERNS,
-        systemPrompt: GENERAL_PROMPT,
-        fieldTemplates: {
-            // 轻量方案也不许自造栏名：出图按「性别」「年龄段」取、卡面按「音色」取、
-            // 排镜按「外貌体型／着装／随身饰物与物件」取，换名就是静默落空。
-            character: ["基础身份", "性别", "年龄段", "外貌体型", "着装", "显著特征", "音色"],
-            scene: ["空间类型", "光源", "器物与织物材质"],
-            prop: ["材质", "尺寸参照", "起手状态"],
-        },
-        maxEntities: 30,
-        includeProps: true,
-        bilingualNames: false,
-    },
-    {
-        id: "builtin-segmented",
-        name: "分段式漫剧（S01 起号）",
-        description: "按 S01/S02（旧稿 P01 视作同一段）切段，一段一镜，强调跨段一致性，实体带英文别名",
-        builtin: true,
-        // S 是新包段表口径，P 是旧稿口径——两种都认，切出来的场次都当「一段」。
-        scenePatterns: [
-            "^[SP]\\s*\\d{1,3}\\b",
-            "^第\\s*\\d{1,3}\\s*段",
-            "^【\\s*[SP]?\\s*\\d{1,3}\\s*[^】]{0,24}】",
-            "^\\d{1,3}\\s*[.、．]\\s*\\S",
-        ],
-        systemPrompt: SEGMENTED_PROMPT,
-        fieldTemplates: {
-            character: ["基础身份", "性别", "年龄段", "外貌体型", "着装", "显著特征"],
-            scene: ["空间类型", "陈设清单", "光源", "环境染色"],
-            prop: ["材质", "尺寸参照", "起手状态", "归属"],
-        },
-        maxEntities: 40,
-        includeProps: true,
-        bilingualNames: true,
-    },
-    {
-        id: "builtin-novel",
-        name: "小说改编",
-        description: "散文体/小说片段，按章节切分，从叙述里反推人物与场景",
-        builtin: true,
-        scenePatterns: ["^第\\s*[0-9一二三四五六七八九十百]+\\s*[章回节]", "^\\d{1,3}\\s*[.、．]\\s*\\S", "^#{1,3}\\s"],
-        systemPrompt: NOVEL_PROMPT,
-        fieldTemplates: {
-            character: ["基础身份", "性别", "年龄段", "外貌体型", "着装", "性格与关系", "显著特征"],
-            scene: ["空间类型", "光源", "器物与织物材质"],
-            prop: ["材质", "尺寸参照", "起手状态"],
-        },
-        maxEntities: 30,
-        includeProps: true,
-        bilingualNames: false,
-    },
-    {
-        id: "builtin-h3-segment",
-        name: "新包段卡（S01 段界）",
-        description: "按新包 01_编剧总表 的段号切（S01/S02…，也认「第 N 段」和 Markdown 段表行），段界三选一；资产卡只建演出位置与会被碰到的东西",
-        builtin: true,
-        // 新包主表一行一段（`| S01 | 换场硬切 | 地 | 人 | 物 | … |`），所以既认行首 S01，也认表格行。
-        // 段界（续接上一段／换场硬切／同场硬切）写在行内，由下游拆段层换算，切场这里只负责把段切开。
-        scenePatterns: [
-            "^S\\s*\\d{1,3}\\b",
-            "^\\|?\\s*S\\s*\\d{1,3}\\s*\\|",
-            "^第\\s*\\d{1,3}\\s*段",
-            "^【\\s*S\\s*\\d{1,3}[^】]{0,24}】",
-        ],
-        // 段表一行一段，九栏全写在一行（实测常 80–200 字），60 字上限会让切场失效。
-        sceneHeadMaxLength: 400,
-        systemPrompt: "",
-        skillRoute: "extract.entities",
-        fieldTemplates: {
-            // 字段 label 必须与出图端同源（studio-generate 按「性别」「年龄段」取、卡面按「音色」取），
-            // 这里只沿用同一套标签，不因新包栏名改写——改了出图与配音会静默落空。
-            character: [...CHARACTER_FIELD_LABELS],
-            scene: [...SCENE_FIELD_LABELS],
-            prop: [...PROP_FIELD_LABELS],
-        },
-        maxEntities: 22,
-        includeProps: true,
-        bilingualNames: true,
-    },
-    {
-        id: "builtin-blank",
-        name: "空白自定义",
-        description: "什么都不预设，规则和提示词全部由你写",
-        builtin: true,
-        scenePatterns: [],
-        systemPrompt: "",
-        fieldTemplates: { character: [], scene: [], prop: [] },
-        maxEntities: 30,
-        includeProps: true,
-        bilingualNames: false,
-    },
 ];
 
 export const DEFAULT_SKILL_ID = BUILTIN_SKILLS[0].id;
 
-/** 内置 + 用户自定义，按顺序排列 */
-export function allSkills(studio?: Pick<StudioData, "customSkills"> | null): StudioSkill[] {
-    const custom = Array.isArray(studio?.customSkills) ? studio!.customSkills! : [];
-    return [...BUILTIN_SKILLS, ...custom.filter((item) => item && item.id && item.name)];
+/** 只保留唯一方案，历史项目里的自定义方案不再生效 */
+export function allSkills(_studio?: Pick<StudioData, "customSkills"> | null): StudioSkill[] {
+    return BUILTIN_SKILLS;
 }
 
-/** 取当前方案；id 失效时退回第一个内置方案 */
-export function resolveSkill(studio?: Pick<StudioData, "skillId" | "customSkills"> | null): StudioSkill {
-    const skills = allSkills(studio);
-    const hit = skills.find((item) => item.id === studio?.skillId);
-    return hit || skills[0];
+/** 固定返回新 SKILL 的唯一解析方案 */
+export function resolveSkill(_studio?: Pick<StudioData, "skillId" | "customSkills"> | null): StudioSkill {
+    return BUILTIN_SKILLS[0];
 }
 
 /** 场次头正则：用户写错了就跳过那一条，不让整个切场崩掉 */
@@ -284,7 +141,7 @@ export function buildExtractSystem(skill: StudioSkill): string {
     // 不能再回退到 GENERAL_PROMPT —— 那会把通用简版规则塞进 system 并压过 SKILL 判据。
     // 没有 skillRoute 的自定义空方案保持原回退，避免用户自建方案突然没有规则。
     const own = String(skill.systemPrompt || "").trim();
-    const base = own || (skill.skillRoute ? "" : GENERAL_PROMPT);
+    const base = own || (skill.skillRoute ? "" : "从剧本提取人物、场景、道具设定卡，只输出 JSON。");
     const aliasField = ',"aliases":["英文名","其他叫法"]';
     const structure = `{"style":"全片LOOK（不是空词）：主光方位与软硬、色温倾向、明暗反差基准、成像方式；唯一强调色只写色值本身（如 油亮棕黄），不写承载它的衣物、道具或人物，那些归各自卡片；若沿用某位导演风格，写导演名＋关键特征","entities":[{"kind":"character|scene|prop","name":"实体名","sourceText":"剧本中关于它的原文片段","prompt":"可直接用于文生图的中文提示词"${aliasField},"fields":[{"label":"字段名","value":"字段值"}]}]}`;
 

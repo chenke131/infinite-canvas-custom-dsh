@@ -1,0 +1,162 @@
+# H3 提示词模板（六段式）
+
+## 全局规则
+
+- 六段顺序固定：subject_definitions → summary → retention_analysis → detailed_description → overall_soundscape → non_diegetic_music，段名不译、不新增段。
+- 除台词外全英文；台词用简体中文放 <d>[Chinese] …。</d>，句末一律全角句号「。」，不用问号「？」、感叹号「！」、英文半角句点「.」；反问/感叹语气靠标签外的音色、语速、神态词传达。
+- 说话人按实际出声顺序编 (S1)(S2)，全程复用；不出声的角色不给号。
+- 每个 [Shot N] 独立成段，段间空一行；[Shot 1] 不带时间戳，后续镜写 [Shot N] At 00:XX.XXX, the shot cuts to...。
+- 正面陈述，不写 no / not / without / avoid，改成列举画面里有什么。
+- 无图人物、物件、场景不占 <Subject N> 标签，直接在 detailed_description 正文用文字描述；没图不要编造 <Picture N>。
+- detailed_description 开头先写风格成像句。
+- 模式选择：有参考图 / 视频 / 音频走 Ref2VA 六段；纯文本、没有任何参考资产走 T2VA 三核（integrated_multimodal_description / overall_soundscape / non_diegetic_music），不编 Subject / Picture / Audio 标签。
+- 时长档位：单镜 4–15 秒，舒适区 10 秒；单段有效内容 10s，生成总长给 12s，多出约 2s 覆盖衔接帧（上段 22 帧 + 下段 24 帧 ≈1.92s）并兜住 H3 时间戳命中率不准的余量。本地逐段独立采样，段间不接上段尾帧像素，连续性全靠文字状态锚点。
+- 首帧图：全局第一段第一镜、换场景后的第一镜，用该场景资产图放 image_0 槽位充当首帧图，不单独出首帧图。
+- 场景资产图只提供空间信息，不锁机位；镜头可自由调度。场景必须出图作锚定，不靠文生场景临时补；纯文字只给无图配角。
+- 资产边界：按三类对象建资产——角色（人物/动物）、场景（物理空间）、道具（独立可携交互物）；服装配饰、动作、情绪、光线时段、黑白/冷暖调色不是资产。道具去重硬规则：场景卡 prompt 里已写的陈设、家具、家电、容器、摆设、地面散落物（猫爬架、鱼缸、猫粮盆、水碗、小鱼干、纸箱等）都是场景的一部分，一律不另建道具卡；道具卡只收剧情中被角色手持 / 拿取 / 移动 / 交互且状态会变的独立可携物件，且不得同时写进场景卡 prompt。
+- 场景卡：按物理空间建卡，每个物理空间恰好 1 张「<空间名>全景」卡（如「室外街道全景」「客厅全景」「餐厅全景」「卧室全景」「厨房全景」，写完整空间、陈设与光线；空镜内不得出现任何人物或动物，猫、狗等宠物由角色卡单独出图，场景卡只写猫爬架、猫碗、鱼缸等静态器物）；同空间不建特写 / 近景 / 反打 / 平视 / 高台等任何衍生视角卡，景别与机位变化写进 detailed_description 的文字里（空间仍用本空间那张全景卡，不另占号）；不同空间各用各自场景卡编号、不跨空间共用；纯黑白/冷暖/时段调色不建卡。
+
+---
+
+## 跨镜状态链（每段首帧、尾帧各带一次）
+
+- 人物状态链：服装、贴脸物（面糊印 / 饼）、发型、配饰（牙签）逐镜登记，首帧与尾帧各复述一次。
+- 道具状态链：写明谁持有、哪只手、所在位置、损耗或剩余；交接点写清接触与松手（A 方承托到 B 方手指闭合后再松手）。
+- 场景残局链：阵列关系（调料罐等距、桌与柜台平行或倒地）、倒地物不复活，逐镜复述。
+- 状态链不只放在导演表上；每段首帧、尾帧提示词各带一次。下段首帧镜像复述上段尾帧的收束字段。
+
+---
+
+## 段间接续（续接 vs 硬切）
+
+- **续接锚定（写进提示词）**：上段尾帧定格写清——站位、视线对象、双手与持物、躯干体态、面部状态、背景残局、光线、景别；下段首帧复述上段动作去向、光线和景别，镜头接着往下完成。
+- **时间戳内扣**：续接段首 shot 照例不写时间戳，但时间轴默认从 0.917s（24 帧）之后才起步；后续 shot 切镜时间戳在这个偏移基数上顺延。不内扣时 H3 会从 00:000.00 起步，容易不遵循上段内容、首 shot 时间戳出问题。
+- **段内多 shot**：段内硬切、段内运镜不打断大段之间的续接方式。
+- **硬切段**：两段之间没有尾帧承接、直接跳切到同场景另一构图/位置时，不附上段尾帧内容——附了会让 H3 重绘上段画面；下段按独立首帧写，不复述上段尾帧字段。
+- **context 编号（操作备注，不进提示词正文）**：同场景连续续接依次 0-1 往后推；如本场景 6 段 10s 全续接，末段 context 为 5-6。
+
+---
+
+## subject_definitions
+
+subject_definitions:
+<Subject 1> is [身份], [关键辨识特征] come from <Picture 1> and are transferred into [目标场景].
+<Audio 1> is the voice-timbre reference for <Subject 1> (S1), containing a [语言] dialogue vocal layer.
+<Audio 2> is the voice-timbre reference for [稳定声音描述] (S2), containing a [语言] dialogue vocal layer.
+
+规则：
+- 只收带资产图 / 视频 / 音频参考的对象；无图人物、物件、场景不进这段、不占号。
+- 有图主体写身份 + 关键辨识点；完整保留清单归 retention_analysis，不在此列细目。
+- <Picture N> 单列条件：图作首帧 / 关键帧 / 尾帧 / 构图锚点时才单列；图只用来定义人物、场景、服装、风格时，写进对应 <Subject N> 定义内，不单开 Picture 行。场景卡（每个空间 1 张「<空间名>全景」）按【资产编号表】原号引用，多空间各用各自空间的场景卡编号、不跨空间引用；景别与机位变化（特写/反打/平视/高台等）不建卡、不单列 <Picture N>，写在 detailed_description 用景别、机位与取景文字。
+- Audio 绑定有图主体写 <Subject N> (Sx)；绑定无图说话人写 [稳定声音描述] (Sx)。
+- Audio reference = 只取音色、节奏、风格、语速，不复制原始信号；fully_copy = 整段音频复用进成片。<Audio N> 与 <Video N> 编号各自独立，不编码配对关系。
+- 定义段不写：蹲 / 站 / 坐、画面左右边缘、低头抬头、视线方向、throughout the shot、排除清单；这些归 detailed_description。
+
+---
+
+## summary
+
+summary:
+[任务类型前缀] The target video is [时长], [画幅] [景别/机位性质] set in [场景概括]. [主体A 总体干什么]; [主体B 总体干什么]. <Audio 1> references the voice timbre of <Subject 1> (S1); <Audio 2> references the voice timbre of [声音描述] (S2).
+
+规则：
+- 前缀取值：reference generation / keyframe completion / video editing / video continuation / audio reuse / audio reference；多关系用 + 组合，不重复。
+- 一段短英文：视频形态 + 在哪 + 总体事件 + 参考角色。
+- 不写台词原文、不拆动作节拍、不写表情姿态、不引入新标签。
+
+---
+
+## retention_analysis
+
+retention_analysis:
+<Subject 1> (appears in [Shot 1]): [标记] - [哪些特征从 <Picture 1> 保留/迁移].
+<Audio 1>: [标记] - [说话人] 的台词沿用 <Audio 1> 的音色语速，不复制原始信号.
+<Audio 2>: [标记] - [声音描述] 的台词沿用 <Audio 2> 的音色语速，不复制原始信号.
+
+规则：
+- 可见标记：fully_preserved / partially_preserved / attribute_transfer / weak_reference。
+- 音频标记：fully_copy / partially_copy / reference / weak_reference。
+- 只收带参考资产的对象；无图对象不建行。本段不写 (Sx)。
+- 目标视频里新增的动作、背景、剧情事件，不算参考保真度损失，不据此判为未保留。
+
+---
+
+## detailed_description
+
+### 单镜版
+
+detailed_description:
+[Style: imaging look, aspect ratio, camera nature and height, focal length, depth of field and readable layers, film grain; key light direction and quality, fill, shadows, skin and material tone].
+
+[Shot 1] [Opening scene composition: wall, landmark sign, set pieces, left and right depth; visible on-screen text in "original text"]. [Each present subject: a labeled <Subject N> at [frame position], facing [direction], gaze toward [target], hands and held props; a text-only subject described directly by age, build, hair, skin, costume, then position, facing, action].
+[0–Xs] [Opening action with contact, weight, inertia evidence]. [X–Ys] <Subject N> (Sx) in [timbre, pace, manner], <d>[Chinese]中文台词。</d> [action and sync sound on this beat]. [Y–Zs] [next beat action].
+[Closing freeze: position, gaze target, hands and held props, torso posture, facial state, background set residue].
+
+[Constraints: total number of people; props that stay in place and untouched; positive list of visible props and environment; nobody looks into the lens; fixed identifying items preserved].
+
+### 多镜版
+
+detailed_description:
+[Style sentence].
+
+[Shot 1] [Scene and blocking: position, facing, gaze, held props]. [Beat action, dialogue (Sx), sync sound]. [Closing state of this shot].
+
+[Shot 2] At 00:XX.XXX, the shot cuts to [new framing / angle]. [Re-establish the present subjects' position, facing, action direction; do not inherit from the previous shot]. [Beat action, dialogue, sync sound]. [Closing state].
+
+[Shot 3] At 00:XX.XXX, the shot cuts to [new framing / angle]. [Re-establish blocking]. [Action, dialogue, sync sound]. [Final closing freeze].
+
+[Constraints].
+
+规则：
+- 顺序：风格句 → 场景构图 → 主体站位 → 时间轴动作链 → 收尾定格 → 约束尾段。
+- 收束定格六字段：站位、视线对象、双手与持物、躯干体态、面部状态、背景残局；续接段再加光线、景别。完成态停在动作终点；中间拍停在进行到的那一拍；静止 hold 段也要把 pose 字段写全，不只写 hold the pose。落幅写清停在哪个状态、怎么切走。
+- 段间接缝：上段尾帧字段 = 下段首帧复述字段；切镜后新段开头重写在场人物，不靠上一镜继承。
+- 站位五要素：每个在场主体写画面左右、前后景、朝向、姿势、与他人的关系；左右一律指画面左右，不指角色自身左右。移动写起点、路线、终点；硬切后全部重写，不沿用前镜位置。
+- 有图主体正文不复述外貌服装细目，长相由图锁；状态变化（换装、血迹、雨湿、贴脸物）必须同步换图才写。
+- 一次性接触帧音效（磕碰、摩擦、咬合、布料）挂在对应动作拍；环境底噪归 overall_soundscape。
+- 运镜写类型 + 幅度 + 速度，自然英文句子，不堆标签。
+- 景别阶梯：按节拍分配景别——全景交代关系 → 交锋双人中景 → 反应 / 局部近景或特写 → 爆发强调角度。台词扳机、动作爆发、对手反应这些关键拍必须有对应景别或角度承载，不许一个景别扛完整段。辅助插拍按用途分：动作衔接、关键道具、表演细节、空间关系、节奏快切。
+- 对手戏正反打：陈述方给近景取其姿态语气，反应方给近景取其升级状态，两者交替切，形成节奏对位；不能全程一个双人全景压住两头。
+- 表演信号 × 镜头可见性：眉、眼、嘴等面部信号只在本机位、本景别可读时写；侧面、中景、远景读不到的微表情，换成该角度可读的身体信号（肩颈、重心、拳头、躯干朝向、手部动作），或单独切近景 / 正面插拍去取。
+- 动作链五级：信号 → 升级 → 蓄力 → 爆发 → 余波，逐级写清身体证据；动作扳机挂在具体台词交锋拍上（谁说了哪句、对方哪一拍顶到临界、再爆发），不挂笼统情绪。
+- 表演节拍六步（情绪线）：刺激 → 停住 → 思考看得见 → 情绪上脸 → 行动或台词 → 余波；反应先于台词，情绪打断动作，复合情绪按顺序演。
+- 风格落点（按本剧基调选用）：无厘头靠郑重姿态说荒唐内容，胡话出口后留一拍喜剧停顿，快慢节奏对位，仪式手势绑定荒唐台词；人物不挤眉弄眼、不自己先觉得可笑。
+- 招牌、横幅等可见文字保留原文，加英文双引号，不翻译。
+- 台词细节：语言标签 [Chinese]；原文逐词逐标点保留，不译不改写；听不清写 [unclear]。画外音写 says in an off-screen voiceover，随后写明画面人物嘴唇保持闭合；BGM 或完整音轨内的人声 cue 用 <Audio N>，不另编 (Sx)。
+- 场景首镜：全剧第一镜或换场景第一段，场景母版图即第一帧，逐方位写前方、两边、左右；图里没有的结构不补进去。
+
+---
+
+## overall_soundscape
+
+overall_soundscape:
+[Continuous ambient bed throughout the shot: weather, distant traffic or wildlife, wind]. [Recurring or sustained physical sounds: footsteps, fabric movement, prop friction, contact, breathing].
+
+规则：
+- 1–4 句连续英文段落。
+- 只留贯穿环境声和持续/反复出现的动作声；一次性接触帧音效不在这里重复。
+- 台词、唱词、片中人物能听到的音乐不进本段。
+
+---
+
+## non_diegetic_music
+
+有配乐：
+non_diegetic_music: [Instrumentation] at [tempo], with [supporting layer], [dynamic rise or fade].
+
+无配乐：
+non_diegetic_music:
+N/A
+
+规则：
+- 只写观众听得到、角色听不到的背景配乐；写乐器、速度、节奏、动态，不堆情绪形容词。
+- 角色能听到的唱段、乐器、广播、电视、手机音乐归 detailed_description。
+- 全片无配乐一律 N/A，不补氛围乐。
+
+---
+
+## 编译前自检闸门
+
+- 逐段检查结尾是否写了收束定格；缺收束、或字段（站位 / 视线 / 双手持物 / 体态 / 面部 / 背景残局，续接段含光线、景别）不全，提示「本段缺失收束」，退回补写后再编译。
+- 段间对账：写下一段首镜前，逐条核对轴线、视线、动作、物件、景别、表演状态、服装、道具、光线时间、情绪能量、转场类型；续接段核首帧是否复述上段尾帧字段，硬切段确认未附上段尾帧。不过就改首镜或回头改上段尾镜。
+- 收束本质属表演层职责，闸门只做兜底提醒，不代替表演判断。

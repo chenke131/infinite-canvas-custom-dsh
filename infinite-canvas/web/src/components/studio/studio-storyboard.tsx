@@ -23,11 +23,101 @@ import { StudioParamMatrix } from "@/components/studio/studio-param-matrix";
 import type { ParamSnapshot } from "@/lib/studio/param-matrix";
 import { generateShotVideo } from "@/lib/studio/studio-direct-video";
 import { orderedShotEntities } from "@/lib/studio/studio-to-canvas";
+import { SEGMENT_OUTPUT_SECONDS } from "@/lib/studio/director-flow";
 import { resolveMediaUrl } from "@/services/file-storage";
+import { resolveImageUrl } from "@/services/image-storage";
 import { flushCanvasPersistence } from "@/stores/canvas/use-canvas-store";
 import { modelOptionLabel, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
 import type { StudioEntity, StudioScene, StudioShot, StudioVideoOverrides } from "@/types/studio";
 import { CanvasVideoSettingsPopover } from "@/components/canvas/canvas-video-settings-popover";
+
+/** 参考图缩略图：直出/送画布时实际会挂的每张图（按 <Picture N> 号序），缺图显示占位 */
+function RefThumb({ entity, index, theme }: { entity: StudioEntity; index: number; theme: (typeof canvasThemes)[keyof typeof canvasThemes] }) {
+    const [url, setUrl] = useState("");
+    useEffect(() => {
+        let alive = true;
+        setUrl("");
+        if (!entity.coverImage) return;
+        resolveImageUrl(entity.coverImage)
+            .then((value) => {
+                if (alive) setUrl(value);
+            })
+            .catch(() => {});
+        return () => {
+            alive = false;
+        };
+    }, [entity.coverImage]);
+    return (
+        <span
+            title={`<Picture ${index + 1}> ${entity.name}${entity.coverImage ? "" : "（缺图）"}`}
+            style={{
+                position: "relative",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 34,
+                height: 34,
+                borderRadius: 6,
+                overflow: "hidden",
+                border: entity.coverImage ? `1px solid ${theme.node.stroke}` : "1px solid #f59e0b",
+                background: theme.node.fill,
+                color: "#f59e0b",
+                fontSize: 10,
+                flexShrink: 0,
+            }}
+        >
+            {url ? (
+                <img src={url} alt={entity.name} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : entity.coverImage ? (
+                "…"
+            ) : (
+                "缺图"
+            )}
+            <span
+                style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    padding: "0 3px",
+                    fontSize: 9,
+                    lineHeight: "12px",
+                    background: "rgba(0,0,0,0.6)",
+                    color: "#fff",
+                    borderBottomRightRadius: 4,
+                }}
+            >
+                {index + 1}
+            </span>
+        </span>
+    );
+}
+
+/** 出片中的实时采样预览帧（网关代理 ComfyUI preview）；没有预览或取不到就不显示 */
+function LivePreview({ src, theme }: { src: string; theme: (typeof canvasThemes)[keyof typeof canvasThemes] }) {
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+        setFailed(false);
+    }, [src]);
+    if (failed) return null;
+    return (
+        <img
+            src={src}
+            alt="出片实时预览"
+            onError={() => setFailed(true)}
+            title="采样实时预览帧（ComfyUI 每出新一帧就换）"
+            style={{ maxWidth: 240, maxHeight: 135, borderRadius: 6, border: `1px solid ${theme.node.stroke}`, objectFit: "contain", background: "#000", display: "block" }}
+        />
+    );
+}
+
+/** 单段视频生成的实时状态（排队 / 出片中进度+预览 / 失败原因）；成片仍落在 shot.videoUrl */
+type VideoGenState = {
+    status: "queued" | "running" | "failed";
+    percent: number;
+    detail: string;
+    error?: string;
+    preview?: string;
+};
 
 /** 入口阶段：同一条流水线按新包流程切成四段，各段只显示本阶段要用的工具 */
 export type StudioStage = "plan" | "shots" | "gate" | "output";
@@ -41,6 +131,8 @@ const STAGE_HINT: Record<StudioStage, string> = {
 
 type Props = {
     stage?: StudioStage;
+    /** 新 SKILL 流程已接管排镜/出词时，隐藏旧的一排镜/出词按钮，只保留段列表与正文编辑 */
+    hideLegacyShotsTools?: boolean;
     shots: StudioShot[];
     scenes: StudioScene[];
     entities: StudioEntity[];
@@ -74,7 +166,8 @@ function neighborChain(list: StudioShot[], shot: StudioShot): { kind: "head" | "
     if (!prev) return { kind: "head", prev: null };
     // 段界以分镜表那行为准：续接＝接上一镜 latent；换场硬切／同场硬切都不接。
     // 同场硬切在同空间里跳机位或跳时间，靠「场次相同」会误判成续接。
-    const cut = boardCutKind(shot.board);
+    // 新流程导入的编译稿没有分镜表，段界看导入时自动判定的 cutKind（续接 / 硬切）
+    const cut = boardCutKind(shot.board) ?? shot.cutKind ?? null;
     if (cut === "continue") return { kind: "cont", prev };
     if (cut === "same") return { kind: "same", prev };
     if (cut === "cut") return { kind: "cut", prev };
@@ -96,7 +189,7 @@ function parseBoard(board: string) {
     return { header, body };
 }
 
-export function StudioStoryboard({ stage = "shots", shots, scenes, entities, script, style, config, theme, onChange, onOpenEntities, onSendToCanvas, videoModel, videoOverrides, videoParams, onVideoModelChange, onVideoOverridesChange, onVideoParamsChange }: Props) {
+export function StudioStoryboard({ stage = "shots", hideLegacyShotsTools, shots, scenes, entities, script, style, config, theme, onChange, onOpenEntities, onSendToCanvas, videoModel, videoOverrides, videoParams, onVideoModelChange, onVideoOverridesChange, onVideoParamsChange }: Props) {
     const [planning, setPlanning] = useState(false);
     const [boarding, setBoarding] = useState(false);
     const [repairing, setRepairing] = useState(false);
@@ -105,6 +198,12 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
     const [writing, setWriting] = useState(false);
     const [sending, setSending] = useState(false);
     const [generating, setGenerating] = useState(false);
+    /** 一键生成所有片段：按段序逐段直出，正在跑时与单段直出互斥 */
+    const [batchGenerating, setBatchGenerating] = useState(false);
+    /** 各段出片的实时状态：段列表与详情面板据此实时刷新进度，出片结果写回 shot.videoUrl */
+    const [videoGen, setVideoGen] = useState<Record<string, VideoGenState>>({});
+    /** 视频任务的取消控制器：点「取消生成」立刻中断当前段并让网关停掉 ComfyUI 任务 */
+    const genAbortRef = useRef<AbortController | null>(null);
     const [genText, setGenText] = useState("");
     const [videoSrc, setVideoSrc] = useState("");
     /** 已查完本地库的成片键：查完之前显示「读取中」，不闪「没找到」 */
@@ -293,7 +392,7 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
     /** 段号全剧连续：删段后剩余段按顺序重排 S01、S02…（新包段表口径） */
     const renumber = useCallback((list: StudioShot[]) => list.map((shot, index) => ({ ...shot, no: `S${String(index + 1).padStart(2, "0")}` })), []);
 
-    const busy = planning || writing || boarding || repairing || generating;
+    const busy = planning || writing || boarding || repairing || generating || batchGenerating;
 
     const deleteShot = useCallback(
         (id: string) => {
@@ -539,6 +638,9 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
     const unboarded = useMemo(() => shots.filter((shot) => !(shot.board || "").trim()), [shots]);
     const rendered = useMemo(() => shots.filter((shot) => Boolean(shot.videoUrl)), [shots]);
     const totalSeconds = shots.length * SEGMENT_SECONDS;
+    /** 正在出片的那一段实时状态（批量/单段共用）：工具条进度条与按钮文字据此刷新 */
+    const runningGen = Object.values(videoGen).find((state) => state.status === "running") || null;
+    const batchLeft = Object.values(videoGen).filter((state) => state.status === "queued" || state.status === "running").length;
 
     const saveText = () => {
         if (!selected) return;
@@ -819,17 +921,41 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
         }
     };
 
-    // 直出：走本机网关 /v1/videos，跑完把成片写回这一段
+    /** 写某一段的出片实时状态：null = 清掉（成片看 shot.videoUrl / 失败改为保留） */
+    const patchVideoGen = (id: string, value: VideoGenState | null) => {
+        setVideoGen((prev) => {
+            const next = { ...prev };
+            if (value) next[id] = value;
+            else delete next[id];
+            return next;
+        });
+    };
+
+    /** 取消视频生成：立刻中断当前网关任务并停止批量后续段（已出的成片保留） */
+    const handleCancelVideo = () => {
+        stopRef.current = true;
+        setNote("已取消生成：正在中断当前视频任务…");
+        genAbortRef.current?.abort();
+    };
+
+    // 直出：走本机网关 /v1/videos，跑完把成片写回这一段；生成期间实时刷新进度，可随时「取消生成」
     const handleGenerateVideo = async () => {
         if (!selected?.text || generating) return;
+        const target = selected;
+        const chain = selectedChain;
+        genAbortRef.current?.abort();
+        const controller = new AbortController();
+        genAbortRef.current = controller;
         setGenerating(true);
+        setActiveNo(target.no);
         setError("");
         setNote("");
-        setGenText("准备中…");
+        setGenText(`${target.no} 准备中…`);
+        patchVideoGen(target.id, { status: "running", percent: 0, detail: "准备中" });
         try {
-            const cut = boardCutKind(selected.board);
+            const cut = boardCutKind(target.board);
             const result = await generateShotVideo({
-                shot: selected,
+                shot: target,
                 entities,
                 config,
                 videoModel,
@@ -837,28 +963,133 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                 params: videoParams,
                 // 上一段只作候选：接不接看本段分镜表的段界（续接／换场硬切／同场硬切），
                 // 表里没写才退回按场次判——同场硬切是同空间但跳机位，接上去照样串味
-                prevShot: selectedChain?.prev
-                    ? { ...selectedChain.prev, continues: cut ? cut === "continue" : undefined }
+                prevShot: chain?.prev
+                    ? { ...chain.prev, continues: cut ? cut === "continue" : undefined }
                     : null,
-                onProgress: (progress) => setGenText(`${progress.detail || "生成中"} · ${Math.round(progress.percent * 100)}%`),
+                signal: controller.signal,
+                onProgress: (progress) => {
+                    const percent = Math.max(0, Math.min(1, progress.percent));
+                    setGenText(`${progress.detail || "生成中"} · ${Math.round(percent * 100)}%`);
+                    patchVideoGen(target.id, { status: "running", percent, detail: progress.detail || "生成中", preview: progress.preview });
+                },
             });
-            applyShot(selected.id, { videoUrl: result.storageKey });
+            applyShot(target.id, { videoUrl: result.storageKey });
+            patchVideoGen(target.id, null);
             const pad = (n: number) => String(n).padStart(5, "0");
             const clip = result.clipIndex ? ` · 本镜 latent 存 clip_${pad(result.clipIndex)}` : "";
             const link = result.prevClipIndex
                 ? ` · 衔接上一段 clip_${pad(result.prevClipIndex)}`
-                : selectedChain?.kind === "same"
+                : chain?.kind === "same"
                   ? " · 同场硬切起头，不接上一镜"
-                  : selectedChain?.kind === "cut"
+                  : chain?.kind === "cut"
                     ? " · 换场起头，不接上一镜"
                     : "";
-            setNote(`${selected.no} 出片了：${result.seconds}s · ${result.images} 张参考图${result.audios ? ` + ${result.audios} 段音色` : ""}${link}${clip}`);
+            setNote(`${target.no} 出片了：${result.seconds}s · ${result.images} 张参考图${result.audios ? ` + ${result.audios} 段音色` : ""}${link}${clip}`);
         } catch (caught) {
-            setError(caught instanceof Error ? caught.message : "直出失败");
+            if (controller.signal.aborted) {
+                patchVideoGen(target.id, null);
+                setNote(`${target.no} 已取消生成`);
+            } else {
+                const message = caught instanceof Error ? caught.message : "直出失败";
+                setError(message);
+                patchVideoGen(target.id, { status: "failed", percent: 0, detail: "生成失败", error: message });
+            }
         } finally {
+            if (genAbortRef.current === controller) genAbortRef.current = null;
             setGenerating(false);
+            setActiveNo("");
             setGenText("");
         }
+    };
+
+    // 一键生成所有片段：按段序逐段直出，每段沿用「直出视频（本段）」同一套工作流/参数，
+    // 衔接照各段自己分镜表的段界（续接带上一段 latent／同场硬切与换场起头不接），跑完写回各段；
+    // 每段跑完立刻落盘并实时刷新；点「取消生成」立刻中断当前任务，后续段不再开始。
+    const handleGenerateAllVideos = async () => {
+        if (generating || batchGenerating) return;
+        const targets = shotsRef.current.filter((shot) => (shot.text || "").trim());
+        if (!targets.length) return;
+        genAbortRef.current?.abort();
+        const controller = new AbortController();
+        genAbortRef.current = controller;
+        setBatchGenerating(true);
+        stopRef.current = false;
+        setError("");
+        setNote("");
+        const queued: Record<string, VideoGenState> = {};
+        for (const shot of targets) queued[shot.id] = { status: "queued", percent: 0, detail: "排队中" };
+        setVideoGen(queued);
+        const done: string[] = [];
+        const failed: string[] = [];
+        const total = targets.length;
+        let cancelled = false;
+        const pad = (n: number) => String(n).padStart(5, "0");
+        try {
+            for (const target of targets) {
+                if (stopRef.current || controller.signal.aborted) {
+                    cancelled = true;
+                    break;
+                }
+                const liveShots = shotsRef.current;
+                const live = liveShots.find((shot) => shot.id === target.id) || target;
+                const chain = neighborChain(liveShots, live);
+                const cut = boardCutKind(live.board);
+                setSelectedId(live.id);
+                setActiveNo(live.no);
+                setGenText(`${live.no} 准备中…`);
+                patchVideoGen(live.id, { status: "running", percent: 0, detail: "准备中" });
+                try {
+                    const result = await generateShotVideo({
+                        shot: live,
+                        entities,
+                        config,
+                        videoModel,
+                        overrides: videoOverrides,
+                        params: videoParams,
+                        prevShot: chain.prev
+                            ? { ...chain.prev, continues: cut ? cut === "continue" : undefined }
+                            : null,
+                        signal: controller.signal,
+                        onProgress: (progress) => {
+                            const percent = Math.max(0, Math.min(1, progress.percent));
+                            setGenText(`${live.no} · 第 ${done.length + 1}/${total} 段 · ${progress.detail || "生成中"} · ${Math.round(percent * 100)}%`);
+                            patchVideoGen(live.id, { status: "running", percent, detail: progress.detail || "生成中", preview: progress.preview });
+                        },
+                    });
+                    applyShot(live.id, { videoUrl: result.storageKey });
+                    patchVideoGen(live.id, null);
+                    const link = result.prevClipIndex ? `续 clip_${pad(result.prevClipIndex)}` : chain.kind === "head" ? "起头" : "硬切起头";
+                    done.push(`${live.no}（${result.seconds}s · ${result.images}图 · ${link}）`);
+                    setNote(`已出片 ${done.length}/${total}：${live.no}（${result.seconds}s · ${result.images} 图 · ${link}）`);
+                } catch (caught) {
+                    if (controller.signal.aborted || stopRef.current) {
+                        cancelled = true;
+                        patchVideoGen(live.id, null);
+                        break;
+                    }
+                    const message = caught instanceof Error ? caught.message : String(caught);
+                    failed.push(`${live.no}：${message}`);
+                    patchVideoGen(live.id, { status: "failed", percent: 0, detail: "生成失败", error: message });
+                }
+            }
+        } finally {
+            if (genAbortRef.current === controller) genAbortRef.current = null;
+            setBatchGenerating(false);
+            setActiveNo("");
+            setGenText("");
+            // 收尾：清掉排队/运行中的临时状态，失败原因留着（重跑该段会被覆盖）
+            setVideoGen((prev) => {
+                const next: Record<string, VideoGenState> = {};
+                for (const [genId, genState] of Object.entries(prev)) if (genState.status === "failed") next[genId] = genState;
+                return next;
+            });
+        }
+        const head = cancelled ? `已取消生成：本轮已出片 ${done.length} 段` : `一键生成结束：成功 ${done.length} 段`;
+        const parts = [head];
+        if (done.length) parts.push(`已出片 ${done.join("、")}`);
+        if (failed.length) parts.push(`失败 ${failed.length} 段——${failed.join("；")}`);
+        setNote(parts.join("；"));
+        stopRef.current = false;
     };
 
     const copyText = async () => {
@@ -900,11 +1131,15 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
         if (!selected) return null;
         const ordered = orderedShotEntities(selected, entities);
         return {
+            ordered,
             total: ordered.length,
             images: ordered.filter((entity) => Boolean(entity.coverImage)).length,
             voices: ordered.filter((entity) => Boolean(entity.voiceKey)).length,
         };
     }, [selected, entities]);
+
+    /** 可直出的段（有正文的段）：一键生成所有片段按这个清单依段序跑 */
+    const videoTargets = useMemo(() => shots.filter((shot) => (shot.text || "").trim()), [shots]);
 
     const board = selected?.board ? parseBoard(selected.board) : null;
     const issues = selected?.text ? checkPrompt(selected.text) : [];
@@ -945,7 +1180,11 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, position: "relative" }}>
             {STAGE_HINT[stage] ? (
                 <div style={{ padding: "6px 14px", borderBottom: border, fontSize: 11, color: theme.node.muted, lineHeight: 1.6, flexShrink: 0 }}>
-                    {STAGE_HINT[stage]}
+                    {hideLegacyShotsTools
+                        ? stage === "output"
+                            ? "送画布 · 生视频：逐段把正文与参考图送画布，或直出视频。"
+                            : "格式编译：上方执行「5 格式编译」后点「导入到段」，逐段正文与参考图在此核对；再到「送画布 · 生视频」送画布或直出视频。"
+                        : STAGE_HINT[stage]}
                 </div>
             ) : null}
             {/* 工具条 */}
@@ -974,7 +1213,7 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                         </label>
                     </>
                 ) : null}
-                {show("shots") ? (
+                {show("shots") && !hideLegacyShotsTools ? (
                     <>
                         <button
                             type="button"
@@ -1040,24 +1279,50 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                         <button
                             type="button"
                             onClick={() => void handleGenerateVideo()}
-                            disabled={!selected?.text || generating}
+                            disabled={!selected?.text || generating || batchGenerating}
                             title={selected?.text ? "按所选工作流和参数直出本段，出完写回这一段" : "先出词，再直出"}
-                            style={{ ...btn, borderColor: selected?.text ? "#22c55e" : undefined, color: selected?.text ? "#22c55e" : undefined, opacity: !selected?.text || generating ? 0.5 : 1 }}
+                            style={{ ...btn, borderColor: selected?.text ? "#22c55e" : undefined, color: selected?.text ? "#22c55e" : undefined, opacity: !selected?.text || generating || batchGenerating ? 0.5 : 1 }}
                         >
                             {generating ? "出片中…" : "直出视频（本段）"}
                         </button>
-                        {genText ? <span style={{ fontSize: 11, color: theme.node.muted }}>{genText}</span> : null}
+                        <button
+                            type="button"
+                            onClick={() => void handleGenerateAllVideos()}
+                            disabled={!videoTargets.length || generating || batchGenerating}
+                            title={`按段序依次直出全部 ${videoTargets.length} 段（只跑有正文的段），与你逐段点「直出视频（本段）」完全同一套工作流/参数；每段自动按自己分镜表的段界走「续接上一段 latent」或「同场/换场硬切起头」，每段出完立刻写回并刷新，可随时点「取消生成」立刻中断当前段、后续段不再开始。后期要改某段续接/硬切或参数，照旧选中该段调整后重新直出即可`}
+                            style={{ ...btn, borderColor: videoTargets.length ? "#22c55e" : undefined, color: videoTargets.length ? "#22c55e" : undefined, opacity: !videoTargets.length || generating || batchGenerating ? 0.5 : 1 }}
+                        >
+                            {batchGenerating ? `批量出片中… 剩 ${batchLeft} 段${activeNo ? `（${activeNo}）` : ""}` : `一键生成所有片段（${videoTargets.length}）`}
+                        </button>
+                        {genText ? (
+                            <span style={{ fontSize: 11, color: generating || batchGenerating ? "#22c55e" : theme.node.muted, fontWeight: generating || batchGenerating ? 600 : 400 }}>
+                                {genText}
+                            </span>
+                        ) : null}
+                        {runningGen ? (
+                            <span
+                                title="当前段出片进度（实时刷新）"
+                                style={{ display: "inline-block", width: 96, height: 6, borderRadius: 3, background: theme.node.stroke, overflow: "hidden" }}
+                            >
+                                <span style={{ display: "block", width: `${Math.round(runningGen.percent * 100)}%`, height: "100%", background: "#22c55e", transition: "width .5s ease" }} />
+                            </span>
+                        ) : null}
                     </>
                 ) : null}
-                {show("shots", "output") && coverage ? (
-                    <span style={{ fontSize: 11, display: "flex", gap: 8 }} title="图缺会直接跑不了；音色缺也能跑，H3 会自己按提示词编声">
+                {show("output") && coverage ? (
+                    <span style={{ fontSize: 11, display: "flex", gap: 6, alignItems: "center" }} title="直出 / 送画布时实际挂的参考图，按 <Picture N> 号序；缺图会直接跑不了；音色缺也能跑，H3 会自己按提示词编声">
+                        <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                            {coverage.ordered.map((entity, index) => (
+                                <RefThumb key={entity.id} entity={entity} index={index} theme={theme} />
+                            ))}
+                        </span>
                         <span style={{ color: coverage.images === coverage.total ? theme.node.muted : "#f59e0b" }}>
                             图 {coverage.images}/{coverage.total}
                         </span>
                         <span style={{ color: theme.node.faint }}>音色 {coverage.voices}/{coverage.total}</span>
                     </span>
                 ) : null}
-                {show("shots") ? (
+                {show("shots") && !hideLegacyShotsTools ? (
                     <>
                         <button
                             type="button"
@@ -1085,7 +1350,7 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                         </button>
                     </>
                 ) : null}
-                {show("shots", "gate") ? (
+                {show("shots", "gate") && !hideLegacyShotsTools ? (
                     <button
                         type="button"
                         onClick={() => void runRepairAll()}
@@ -1109,7 +1374,7 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                               : "一键纠错（全剧过闸）"}
                     </button>
                 ) : null}
-                {show("shots", "gate") ? (
+                {show("shots", "gate") && !hideLegacyShotsTools ? (
                     <button
                         type="button"
                         onClick={() => setAuditReport(auditStoryboard({ shots, entities, scenes }))}
@@ -1130,6 +1395,16 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                         style={{ ...btn, color: "#f87171" }}
                     >
                         停止
+                    </button>
+                ) : null}
+                {generating || batchGenerating ? (
+                    <button
+                        type="button"
+                        onClick={handleCancelVideo}
+                        title="立刻中断当前视频任务（网关侧同步取消 ComfyUI 任务，不等这一段跑完）；批量时后续段不再开始，已出片的段保留"
+                        style={{ ...btn, borderColor: "#f87171", color: "#f87171", fontWeight: 600 }}
+                    >
+                        取消生成
                     </button>
                 ) : null}
                 {show("plan", "shots") ? (
@@ -1162,6 +1437,12 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                     {boarding ? <span style={{ color: "#60a5fa" }}>正在排镜 {activeNo}</span> : null}
                     {repairing ? <span style={{ color: "#f59e0b" }}>正在纠错 {activeNo}</span> : null}
                     {writing ? <span style={{ color: "#f59e0b" }}>正在写词 {activeNo}</span> : null}
+                    {generating || batchGenerating ? (
+                        <span style={{ color: "#22c55e" }}>
+                            正在出片 {activeNo}
+                            {runningGen ? ` · ${Math.round(runningGen.percent * 100)}%` : ""}
+                        </span>
+                    ) : null}
                 </div>
             </div>
 
@@ -1180,10 +1461,14 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
             {!shots.length ? (
                 <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, color: theme.node.faint, fontSize: 13 }}>
                     <span style={{ fontSize: 14, color: theme.node.muted }}>还没有段</span>
-                    <span style={{ fontSize: 12 }}>点左上「拆成 {SEGMENT_SECONDS} 秒段」，模型会按动作单元把剧本切段</span>
+                    <span style={{ fontSize: 12 }}>
+                        {hideLegacyShotsTools
+                            ? "先在上方执行「5 格式编译」，再点「导入到段 → 送画布/生视频」；也可点「+ 新增一段」手工补段"
+                            : "先到「格式编译」执行「5 格式编译」并点「导入到段」"}
+                    </span>
                     {!entities.length ? (
                         <button type="button" onClick={onOpenEntities} style={{ ...btn, marginTop: 4 }}>
-                            先去「资产反推」建卡
+                            先去「资产提取 · 生成」建卡
                         </button>
                     ) : null}
                 </div>
@@ -1193,7 +1478,8 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                     <div style={{ width: 240, borderRight: border, overflowY: "auto", flexShrink: 0 }}>
                         {shots.map((shot) => {
                             const on = shot.id === selectedId;
-                            const isActive = writing && shot.no === activeNo;
+                            const gen = videoGen[shot.id];
+                            const isWriting = writing && shot.no === activeNo;
                             const chain = neighborChain(shots, shot);
                             return (
                                 <div key={shot.id} style={{ position: "relative", borderBottom: `1px solid ${theme.node.stroke}` }}>
@@ -1233,13 +1519,36 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                                                     起头
                                                 </span>
                                             )}
-                                            {isActive ? <span style={{ marginLeft: "auto", fontSize: 10, color: "#f59e0b" }}>写…</span> : null}
-                                            {!isActive && shot.text ? <span style={{ marginLeft: "auto", fontSize: 10, color: "#34d399" }}>已写</span> : null}
-                                            {shot.videoUrl ? <span style={{ fontSize: 10, color: "#60a5fa" }}>成片</span> : null}
+                                            {isWriting ? (
+                                                <span style={{ marginLeft: "auto", fontSize: 10, color: "#f59e0b" }}>写…</span>
+                                            ) : gen?.status === "running" ? (
+                                                <span style={{ marginLeft: "auto", fontSize: 10, color: "#22c55e", fontVariantNumeric: "tabular-nums" }}>出片 {Math.round(gen.percent * 100)}%</span>
+                                            ) : gen?.status === "queued" ? (
+                                                <span style={{ marginLeft: "auto", fontSize: 10, color: theme.node.faint }}>排队中</span>
+                                            ) : gen?.status === "failed" ? (
+                                                <span style={{ marginLeft: "auto", fontSize: 10, color: "#f87171" }} title={gen.error}>失败</span>
+                                            ) : shot.text ? (
+                                                <span style={{ marginLeft: "auto", fontSize: 10, color: "#34d399" }}>已写</span>
+                                            ) : null}
+                                            {shot.videoUrl ? (
+                                                <span title={gen?.status === "running" ? "重新生成中，成片出来后替换" : "本段成片"} style={{ fontSize: 10, color: "#60a5fa" }}>
+                                                    成片
+                                                </span>
+                                            ) : null}
                                         </div>
                                         <div style={{ fontSize: 12, marginTop: 2, color: theme.node.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                             {shot.title || "（未命名）"}
                                         </div>
+                                        {gen?.status === "running" ? (
+                                            <div style={{ marginTop: 4, height: 2, borderRadius: 1, background: theme.node.stroke, overflow: "hidden" }}>
+                                                <div style={{ width: `${Math.round(gen.percent * 100)}%`, height: "100%", background: "#22c55e", transition: "width .5s ease" }} />
+                                            </div>
+                                        ) : null}
+                                        {gen?.status === "failed" && gen.error ? (
+                                            <div style={{ fontSize: 10, marginTop: 2, color: "#f87171", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={gen.error}>
+                                                {gen.error}
+                                            </div>
+                                        ) : null}
                                     </button>
                                     <button
                                         type="button"
@@ -1298,7 +1607,7 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                                         }}
                                     />
                                     <span style={{ fontSize: 11, color: theme.node.faint }}>
-                                        {SEGMENT_SECONDS} 秒 · 第 {selected.sceneIndex ?? 1} 场
+                                        {SEGMENT_OUTPUT_SECONDS} 秒 · 第 {selected.sceneIndex ?? 1} 场
                                     </span>
                                     {selectedChain?.kind === "cont" ? (
                                         <span style={{ fontSize: 11, color: "#60a5fa" }}>
@@ -1329,7 +1638,7 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                                     </div>
                                 ) : null}
 
-                                {/* 本段参考图到底传谁：按正文 <Subject N> 的真实号序排，场景永远第 1 张 */}
+                                {/* 本段参考图到底传谁：按正文 <Subject N> 的真实号序排，与正文同号 */}
                                 {(() => {
                                     const ordered = orderedShotEntities(selected, entities);
                                     if (!ordered.length) return null;
@@ -1343,6 +1652,37 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                                                     {entity.coverImage ? "" : "（缺图）"}
                                                 </span>
                                             ))}
+                                        </div>
+                                    );
+                                })()}
+
+                                {(() => {
+                                    const gen = videoGen[selected.id];
+                                    if (!gen) return null;
+                                    const pct = Math.round(gen.percent * 100);
+                                    return (
+                                        <div style={{ border, borderRadius: 8, padding: "8px 10px", background: theme.node.fill, display: "flex", flexDirection: "column", gap: 6, maxWidth: 560 }}>
+                                            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: gen.status === "failed" ? "#f87171" : "#22c55e" }}>
+                                                <span style={{ fontWeight: 600 }}>
+                                                    {gen.status === "failed"
+                                                        ? `出片失败：${gen.error || "未知原因"}`
+                                                        : gen.status === "queued"
+                                                          ? "排队中，等前面的段跑完"
+                                                          : `正在出片 · ${gen.detail || "生成中"}`}
+                                                </span>
+                                                {gen.status !== "failed" ? <span style={{ marginLeft: "auto", fontVariantNumeric: "tabular-nums" }}>{pct}%</span> : null}
+                                                {gen.status === "failed" && selected.text ? (
+                                                    <button type="button" onClick={() => void handleGenerateVideo()} disabled={generating || batchGenerating} style={{ ...miniBtn, marginLeft: "auto" }}>
+                                                        重新生成本段
+                                                    </button>
+                                                ) : null}
+                                            </div>
+                                            {gen.status !== "failed" ? (
+                                                <div style={{ height: 5, borderRadius: 3, background: theme.node.stroke, overflow: "hidden" }}>
+                                                    <div style={{ width: `${pct}%`, height: "100%", background: "#22c55e", transition: "width .5s ease" }} />
+                                                </div>
+                                            ) : null}
+                                            {gen.preview ? <LivePreview src={gen.preview} theme={theme} /> : null}
                                         </div>
                                     );
                                 })()}
@@ -1375,7 +1715,7 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                                     </div>
                                 ) : null}
 
-                                {issues.length ? (
+                                {!hideLegacyShotsTools && issues.length ? (
                                     <div style={{ fontSize: 11, color: "#f59e0b", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                                         {issues.map((issue) => (
                                             <span key={issue}>· {issue}</span>
@@ -1399,6 +1739,7 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                                     </div>
                                 ) : null}
 
+                                {!hideLegacyShotsTools ? (
                                 <div>
                                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
                                         <span style={{ fontSize: 11, color: theme.node.faint }}>
@@ -1528,6 +1869,7 @@ export function StudioStoryboard({ stage = "shots", shots, scenes, entities, scr
                                         </div>
                                     )}
                                 </div>
+                                ) : null}
 
                                 <div>
                                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>

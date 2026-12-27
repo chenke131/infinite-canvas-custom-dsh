@@ -1,0 +1,488 @@
+{
+  "3": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "Flux\\flux2-vae.safetensors"
+    }
+  },
+  "4": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "30",
+        0
+      ],
+      "vae": [
+        "3",
+        0
+      ]
+    }
+  },
+  "5": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": [
+        "8",
+        0
+      ],
+      "vae": [
+        "31",
+        0
+      ]
+    }
+  },
+  "6": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "21",
+        0
+      ],
+      "vae": [
+        "31",
+        0
+      ]
+    }
+  },
+  "8": {
+    "class_type": "ImageScaleBy",
+    "inputs": {
+      "image": [
+        "4",
+        0
+      ],
+      "upscale_method": "lanczos",
+      "scale_by": 1.5
+    },
+    "_meta": {
+      "title": "缩放对齐"
+    }
+  },
+  "11": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "112",
+        0
+      ],
+      "lora_name": "Krea2\\krea2_wlop_v1_000006000.safetensors",
+      "strength_model": 0.65
+    },
+    "_meta": {
+      "title": "Krea2 常驻：WLOP插画"
+    }
+  },
+  "12": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "High-end 2.5D semi-realistic 3D anime CG illustration, finely defined silky glossy hair strands in crisp focus without smudging, fair luminous translucent porcelain skin with soft satin sheen and delicate subsurface scattering, spotless smooth complexion, soft diffused bounce light paired with glowing golden-hour rim light, controlled dreamy black pro-mist bloom strictly on highlights, shallow depth of field with creamy bokeh, airy low-contrast Japanese film palette with lifted cool shadows and warm luminous highlights, no harsh lineart, clean light with no rainbow flare."
+    }
+  },
+  "14": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "17",
+        0
+      ],
+      "text": [
+        "44",
+        0
+      ]
+    }
+  },
+  "15": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "17",
+        0
+      ],
+      "text": "smudged hair, blurry hair, painterly brushstroke hair, mushy hair clumps, messy flyaway hair, rigid hair clumps, artificial hair strands, dull gray shadowed face, muddy skin tone, rough grainy skin, dry flat matte skin, photorealistic skin pores, doll-like plastic skin, waxy skin, greasy shine, rainbow lens flare, prism flare, chromatic aberration, flat 2D cel shading, cartoon face, thick black outlines, exaggerated facial proportions, excessive sharpness, harsh contrast, oversaturated colors, extra fingers, bad anatomy, watermark, text"
+    },
+    "_meta": {
+      "title": "MOSS 通用负面提示词 (已移除景别冲突词)"
+    }
+  },
+  "16": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "Moss\\moss_image_sft_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "17": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3.5_9b_int8_convrot.safetensors",
+      "type": "moss_image",
+      "device": "default"
+    }
+  },
+  "18": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "19",
+        0
+      ]
+    }
+  },
+  "19": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "20",
+        0
+      ],
+      "text": [
+        "44",
+        0
+      ]
+    }
+  },
+  "20": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_4b_int8_convrot.safetensors",
+      "type": "krea2",
+      "device": "default"
+    }
+  },
+  "21": {
+    "class_type": "KSamplerAdvanced",
+    "inputs": {
+      "model": [
+        "11",
+        0
+      ],
+      "positive": [
+        "19",
+        0
+      ],
+      "negative": [
+        "18",
+        0
+      ],
+      "latent_image": [
+        "5",
+        0
+      ],
+      "add_noise": "enable",
+      "noise_seed": 119235288584563,
+      "steps": 9,
+      "cfg": 1,
+      "sampler_name": "er_sde",
+      "scheduler": "beta",
+      "start_at_step": 5,
+      "end_at_step": 99,
+      "return_with_leftover_noise": "disable"
+    }
+  },
+  "22": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "42",
+        0
+      ],
+      "lora_name": "Moss\\moss jpflim_style_step2500.safetensors",
+      "strength_model": 0.35
+    },
+    "_meta": {
+      "title": "MOSS 常驻：日系胶片色调"
+    }
+  },
+  "23": {
+    "class_type": "MOSSMergePreset",
+    "inputs": {
+      "base_model": [
+        "24",
+        0
+      ],
+      "sft_model": [
+        "16",
+        0
+      ],
+      "preset": "Balanced",
+      "strength": 1,
+      "merge_info": "Balanced | strength 1.00\nvideo_embedder=0.20  text_proj=0.20  text_blocks=0.16/0.16\ntime_embedding=0.24  shared_modulation=0.20\nlayers: L00=0.15 L01=0.15 L02=0.15 L03=0.15 L04=0.15 L05=0.15 L06=0.15 L07=0.15 L08=0.20 L09=0.20 L10=0.20 L11=0.20 L12=0.20 L13=0.20 L14=0.30 L15=0.30 L16=0.30 L17=0.30 L18=0.30 L19=0.30 L20=0.30 L21=0.30 L22=0.45 L23=0.45 L24=0.45 L25=0.45 L26=0.45 L27=0.45 L28=0.45 L29=0.45 L30=0.60 L31=0.60 L32=0.60 L33=0.60 L34=0.60 L35=0.60 L36=0.72 L37=0.72 L38=0.72 L39=0.72 L40=0.72 L41=0.72\nfinal_norm=0.20  final_linear=0.35  video_head=0.20",
+      "m_video_embedder": 0.2,
+      "m_text_proj": 0.2,
+      "m_text_block0": 0.16,
+      "m_text_block1": 0.16,
+      "m_time": 0.24,
+      "m_shared": 0.2,
+      "m_L00": 0.15,
+      "m_L01": 0.15,
+      "m_L02": 0.15,
+      "m_L03": 0.15,
+      "m_L04": 0.15,
+      "m_L05": 0.15,
+      "m_L06": 0.15,
+      "m_L07": 0.15,
+      "m_L08": 0.2,
+      "m_L09": 0.2,
+      "m_L10": 0.2,
+      "m_L11": 0.2,
+      "m_L12": 0.2,
+      "m_L13": 0.2,
+      "m_L14": 0.3,
+      "m_L15": 0.3,
+      "m_L16": 0.3,
+      "m_L17": 0.3,
+      "m_L18": 0.3,
+      "m_L19": 0.3,
+      "m_L20": 0.3,
+      "m_L21": 0.3,
+      "m_L22": 0.45,
+      "m_L23": 0.45,
+      "m_L24": 0.45,
+      "m_L25": 0.45,
+      "m_L26": 0.45,
+      "m_L27": 0.45,
+      "m_L28": 0.45,
+      "m_L29": 0.45,
+      "m_L30": 0.6,
+      "m_L31": 0.6,
+      "m_L32": 0.6,
+      "m_L33": 0.6,
+      "m_L34": 0.6,
+      "m_L35": 0.6,
+      "m_L36": 0.72,
+      "m_L37": 0.72,
+      "m_L38": 0.72,
+      "m_L39": 0.72,
+      "m_L40": 0.72,
+      "m_L41": 0.72,
+      "m_final_norm": 0.2,
+      "m_final_linear": 0.35,
+      "m_head": 0.2
+    },
+    "_meta": {
+      "title": "MOSSMergePreset"
+    }
+  },
+  "24": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "Moss\\moss_image_base_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "25": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "28",
+        0
+      ],
+      "lora_name": "Krea2\\3R2_aesthetics_k2.safetensors",
+      "strength_model": 0.5
+    },
+    "_meta": {
+      "title": "Krea2 常驻：3R2美学"
+    }
+  },
+  "26": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "25",
+        0
+      ],
+      "lora_name": "Krea2\\krea2-Cc-MJ-影视柔光.safetensors",
+      "strength_model": 0.65
+    },
+    "_meta": {
+      "title": "Krea2 常驻：影视柔光"
+    }
+  },
+  "28": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "Krea2\\krea2_turbo_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "29": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "22",
+        0
+      ],
+      "lora_name": "Moss\\moss半写实CG风格lora v2.safetensors",
+      "strength_model": 0.65
+    },
+    "_meta": {
+      "title": "MOSS 常驻：半写实CG风"
+    }
+  },
+  "30": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": [
+        "45",
+        0
+      ],
+      "positive": [
+        "14",
+        0
+      ],
+      "negative": [
+        "15",
+        0
+      ],
+      "latent_image": [
+        "53",
+        0
+      ],
+      "steps": 6,
+      "denoise": 0.6,
+      "seed": 398694056704956,
+      "cfg": 2.1,
+      "sampler_name": "euler",
+      "scheduler": "simple"
+    }
+  },
+  "31": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "Qwen\\qwen_image_vae.safetensors"
+    }
+  },
+  "33": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "26",
+        0
+      ],
+      "lora_name": "Krea2\\CROWN_Krea2_Edit_Anime2Real_1to1_V1_r64.safetensors",
+      "strength_model": 0.55
+    },
+    "_meta": {
+      "title": "CG半写实"
+    }
+  },
+  "34": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "29",
+        0
+      ],
+      "lora_name": "Moss\\wlop12.safetensors",
+      "strength_model": 0.55
+    },
+    "_meta": {
+      "title": "MOSS 常驻：WLOP主力画风"
+    }
+  },
+  "42": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "23",
+        0
+      ],
+      "lora_name": "Moss\\moss_image_sft_4step_v2.0.safetensors",
+      "strength_model": 1
+    },
+    "_meta": {
+      "title": "MOSS 必需：4步加速"
+    }
+  },
+  "43": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "3R2 aesthetics，@wlop"
+    },
+    "_meta": {
+      "title": "触发词"
+    }
+  },
+  "44": {
+    "class_type": "JoinStringMulti",
+    "inputs": {
+      "string_1": [
+        "12",
+        0
+      ],
+      "string_2": [
+        "43",
+        0
+      ],
+      "inputcount": 2,
+      "delimiter": " ",
+      "return_list": false
+    }
+  },
+  "45": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "34",
+        0
+      ],
+      "lora_name": "Moss\\3r2cn_v1-moss.safetensors",
+      "strength_model": 0.45
+    },
+    "_meta": {
+      "title": "MOSS 常驻：3R2质感"
+    }
+  },
+  "53": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": [
+        "900",
+        0
+      ],
+      "vae": [
+        "3",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "图生图编码（MOSS flux2-vae）"
+    }
+  },
+  "100": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "6",
+        0
+      ],
+      "filename_prefix": "MOSS_Krea2_V3/i2i"
+    },
+    "_meta": {
+      "title": "保存最终图（Krea2 精修）"
+    }
+  },
+  "112": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "33",
+        0
+      ],
+      "lora_name": "Krea2\\photorealismStyle_v1.safetensors",
+      "strength_model": 0.5
+    },
+    "_meta": {
+      "title": "Krea2 真实化"
+    }
+  },
+  "900": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example.png"
+    },
+    "_meta": {
+      "title": "参考图（画布连线）"
+    }
+  }
+}

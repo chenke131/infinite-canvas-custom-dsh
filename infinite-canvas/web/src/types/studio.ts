@@ -17,6 +17,10 @@ export type StudioEntity = {
     name: string;
     /** 别名：英文名或其他叫法，正文里出现也会自动带上这张卡（如 母亲 / Mother / 妈） */
     aliases?: string[];
+    /** 物种：animal 走动物本体四视图，human 或未填走原人形四视图 */
+    species?: "human" | "animal";
+    /** 场景卡所属空间名（如 客厅 / 卧室 / 室外街道）；同组共用一张母图，未填时按卡名/提示词里含的空间名自动归组 */
+    sceneGroup?: string;
     /** 从剧本里抽出的原文片段，用于追溯 */
     sourceText: string;
     /** 出图提示词（结构化，可直接喂图像模型） */
@@ -27,6 +31,8 @@ export type StudioEntity = {
     fields: StudioEntityField[];
     /** 主图 */
     coverImage?: string;
+    /** 主图所用的设定模板版本；旧版本或缺失＝图已过期，批量生成会按当前模板重出 */
+    sheetVer?: number;
     /** 其他版本图（四视图、多角度等） */
     images: string[];
     status: StudioEntityStatus;
@@ -70,6 +76,8 @@ export type StudioShot = {
     turn?: string;
     /** 段卡第 12 栏：说不出的话／那个细节／温度（喂六段式前两段） */
     detail?: string;
+    /** 段间接续判定（导入编译稿时自动写入）：continue=续接上一段 latent；cut=硬切起头（换场/同场硬切） */
+    cutKind?: "continue" | "cut";
     /** planned = 只有段表；written = 已出六段式正文 */
     status?: "planned" | "written";
 };
@@ -131,6 +139,21 @@ export type StudioData = {
     imageParams?: Record<string, string>;
     /** 出图像素，如 2048x1152；留空跟配置走 */
     imageSize?: string;
+    /** 场景资产母图卡 id（旧版单值，兼容读取：全局只有一个空间时生效） */
+    sceneMasterId?: string;
+    /** 多空间母图：空间名 → 该空间母图卡 id（如 客厅→客厅全景、卧室→卧室全景）；未指定时按每组全景卡自动选 */
+    sceneMasterIds?: Record<string, string>;
+    /** 导演助理流程的当前状态（步骤、输入、各步输出），切换页签或刷新后保留 */
+    directorFlow?: {
+        stepId?: string;
+        presetId?: string;
+        input?: string;
+        outputs?: Record<string, string>;
+        manual?: Record<string, boolean>;
+        note?: string;
+        /** 编剧共创会话（三阶共创逐轮问答）：用户/助手往返消息，终稿写入 outputs.script */
+        chat?: Array<{ role: "user" | "assistant"; content: string }>;
+    };
     /** 本项目直出视频用的工作流（模型选项值）；留空跟全局「默认视频模型」走 */
     videoModel?: string;
     /** 直出视频参数覆盖（分辨率/画幅/时长/模式/插值/自拍等），留空跟配置走 */
@@ -176,6 +199,9 @@ export function normalizeStudio(value?: Partial<StudioData> | null): StudioData 
         imageModel: typeof value.imageModel === "string" ? value.imageModel : undefined,
         imageParams: value.imageParams && typeof value.imageParams === "object" ? { ...(value.imageParams as Record<string, string>) } : undefined,
         imageSize: typeof value.imageSize === "string" ? value.imageSize : undefined,
+        sceneMasterId: typeof value.sceneMasterId === "string" ? value.sceneMasterId : undefined,
+        sceneMasterIds: value.sceneMasterIds && typeof value.sceneMasterIds === "object" ? { ...(value.sceneMasterIds as Record<string, string>) } : undefined,
+        directorFlow: value.directorFlow && typeof value.directorFlow === "object" ? { ...(value.directorFlow as NonNullable<StudioData["directorFlow"]>) } : undefined,
         videoModel: typeof value.videoModel === "string" ? value.videoModel : undefined,
         videoOverrides: value.videoOverrides && typeof value.videoOverrides === "object" ? { ...(value.videoOverrides as StudioVideoOverrides) } : undefined,
         videoParams: value.videoParams && typeof value.videoParams === "object" ? { ...(value.videoParams as Record<string, unknown>) } : undefined,

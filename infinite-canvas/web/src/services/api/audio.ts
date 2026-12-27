@@ -20,7 +20,41 @@ function aiHeaders(config: AiConfig) {
     };
 }
 
+export const LOCAL_MOSS_TTS_URL = "http://127.0.0.1:8191/v1/audio/speech";
+
+/** 默认音频模型或显式指定的 moss-tts 走本机独立 MOSS-TTS 服务；显式配置了其他音频模型时保留原 OpenAI 兼容链路。 */
+export function isLocalMossTtsModel(config: AiConfig): boolean {
+    const audioModel = (config.audioModel || "").trim().toLowerCase();
+    const model = (config.model || "").trim().toLowerCase();
+    if (audioModel.includes("moss-tts") || model.includes("moss-tts")) return true;
+    return !audioModel || audioModel === "default::gpt-4o-mini-tts" || audioModel === "gpt-4o-mini-tts";
+}
+
+export async function requestMossTtsAudio(prompt: string, instructions: string, format: string, options?: RequestOptions): Promise<Blob> {
+    let response: Response;
+    try {
+        response = await fetch(LOCAL_MOSS_TTS_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ input: prompt, instructions, response_format: normalizeAudioFormatValue(format), language: "Chinese" }),
+            signal: options?.signal,
+        });
+    } catch (error) {
+        if (options?.signal?.aborted) throw new Error(apiText("requestCanceled"));
+        throw new Error("本地 MOSS-TTS 服务（127.0.0.1:8191）未启动；请先运行 D:/InfiniteCanvas/moss-tts-service/server.py");
+    }
+    if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error?.message || `MOSS-TTS 生成失败（HTTP ${response.status}）`);
+    }
+    const blob = await response.blob();
+    return blob.type.startsWith("audio/") ? blob : new Blob([blob], { type: audioMimeType(format) });
+}
+
 export async function requestAudioGeneration(config: AiConfig, prompt: string, options?: RequestOptions): Promise<Blob> {
+    if (isLocalMossTtsModel(config)) {
+        return await requestMossTtsAudio(prompt, config.audioInstructions.trim(), config.audioFormat, options);
+    }
     const requestConfig = resolveModelRequestConfig(config, config.model || config.audioModel);
     const model = requestConfig.model.trim();
     const format = normalizeAudioFormatValue(config.audioFormat);

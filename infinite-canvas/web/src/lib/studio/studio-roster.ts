@@ -3,9 +3,8 @@
 import type { StudioEntity, StudioShot } from "@/types/studio";
 
 /**
- * 本段要用哪些卡、按什么顺序。
- * 规则只有一条：场景永远第 1 位（H3 硬规范 <Subject 1> / <Picture 1> 是 LOCATION）。
- * 其余保持卡列表里的相对顺序——这是出词时写进正文的号，也是后面存 entityIds 的号。
+ * 本段要用哪些卡、按什么顺序：以正文 subject_definitions 的 <Subject N> / <Picture N> 号序为准。
+ * 号同即卡同（卡上的编号标签来自 3 资产提取），不再按「场景必须第 1 位」重排。
  */
 /**
  * 这一段到底是哪张场景卡。
@@ -86,12 +85,33 @@ function lineHitsCard(line: string, card: StudioEntity): boolean {
     return cardNameList(card).some((name) => hay.includes(name));
 }
 
-/** 解析 subject_definitions 块里的 <Subject N> 行 */
+/** 从文本里抽某类标签的编号集合（<Subject N> / <Picture N> / <Audio N>） */
+function tagNumbers(text: string, tag: "Subject" | "Picture" | "Audio"): number[] {
+    return [...String(text || "").matchAll(new RegExp(`<${tag}\\s+(\\d+)>`, "g"))].map((m) => Number(m[1]));
+}
+
+/**
+ * 正文行 ↔ 卡片按资产编号对号。
+ * 编译器产出的 subject_definitions 是英文正文，卡名/别名是中文（或反过来），名字对不上时
+ * 以 3 资产提取写进卡上的 <Subject N> / <Picture N> 标签为准：编译要求沿用已有编号，号同即卡同。
+ */
+function lineHitsCardNumber(line: string, card: StudioEntity): boolean {
+    const src = String(card.sourceText || "");
+    if (!src) return false;
+    const cardSubjects = new Set(tagNumbers(src, "Subject"));
+    const cardPictures = new Set(tagNumbers(src, "Picture"));
+    const lineSubjects = tagNumbers(line, "Subject");
+    const linePictures = tagNumbers(line, "Picture");
+    const sameSubject = lineSubjects.some((n) => n > 0 && cardSubjects.has(n));
+    const samePicture = linePictures.some((n) => n > 0 && cardPictures.has(n));
+    return sameSubject || samePicture;
+}
+
+/** 解析 subject_definitions 块里的 <Subject N> 行；没有块头时退回全文按行扫 */
 function subjectLines(prompt: string): { line: string; no: number }[] {
     const text = String(prompt || "").replace(/\\n|\/n/g, "\n");
     const start = text.search(/subject_definitions\s*[:：]/i);
-    if (start < 0) return [];
-    const rest = text.slice(start).replace(/^subject_definitions\s*[:：]/i, "");
+    const rest = start >= 0 ? text.slice(start).replace(/^subject_definitions\s*[:：]/i, "") : text;
     const endAt = rest.search(/\n\s*summary\s*[:：]/i);
     const block = endAt >= 0 ? rest.slice(0, endAt) : rest;
     return block
@@ -126,12 +146,16 @@ export function promptSubjectCardMatches(prompt: string, entities: StudioEntity[
     const matches: SubjectMatch[] = [];
     for (const { line, no } of lines) {
         const isLocation = /is the (location|scene)\b/i.test(line) || /\blocation\b/i.test(line);
-        const pool = entities.filter(
-            (entity) => !used.has(entity.id) && (isLocation ? entity.kind === "scene" : entity.kind !== "scene"),
-        );
-        const hit = pool.find((entity) => lineHitsCard(line, entity));
+        // 候选池不做「场景/人物」预分：定义行措辞由模型自由写（<Subject 4> 明明绑场景卡
+        // 却被写成人物行），先按措辞剔掉场景卡就会把该号唯一的卡滤没，误报「库里没有同类卡」。
+        const pool = entities.filter((entity) => !used.has(entity.id));
+        // 编号是唯一裁决：卡上的 <Subject N>/<Picture N> 标签优先于名字；没标签的旧卡再按名字/别名认
+        const hit =
+            pool.find((entity) => lineHitsCardNumber(line, entity)) ??
+            pool.find((entity) => lineHitsCard(line, entity));
         let entity = hit ?? null;
-        if (!entity && isLocation) entity = pool[0] ?? null;
+        // 只有明确写成 location/scene 且编号与名字都没点中时，才退回第一张未用的场景卡
+        if (!entity && isLocation) entity = pool.find((card) => card.kind === "scene") ?? null;
         if (entity) used.add(entity.id);
         matches.push({ no, line, entity, matched: Boolean(entity), candidates: pool });
     }
@@ -139,37 +163,46 @@ export function promptSubjectCardMatches(prompt: string, entities: StudioEntity[
 }
 
 /**
- * 正文 → 卡片 id 的有序映射（兜底/校验用；出词写回已改为直接存编号表，不再走这里）。
- * 必须按正文里 <Subject N> 的行序扫，N 就是下标（1 起）；对不上的位置留空字符串占位，
+ * 正文 → 卡片 id 的有序映射（导入/校验用）。
+ * 按 subject_definitions 的 <Subject N> 行序给出，对不上的位置留空字符串占位，
  * 绝不允许"跳过"——跳过会让后面所有号往前串一位，这就是资产图错位的原始成因。
- * 人物槽对不上不再按类型兜底抓第一张卡，留空交给闸门报错。
  */
 export function matchSubjects(prompt: string, entities: StudioEntity[]) {
-    const head = prompt.slice(0, Math.max(prompt.indexOf("summary:"), 0) || prompt.length);
-    const lines = head
-        .split("\n")
-        .map((line) => line.trim())
-        .map((line) => ({ line, no: Number(/^<Subject (\d+)>/.exec(line)?.[1] || 0) }))
-        .filter((item) => item.no > 0)
-        .sort((a, b) => a.no - b.no);
-    if (!lines.length) return [];
+    return promptSubjectCardMatches(prompt, entities).map((match) => match.entity?.id || "");
+}
 
-    const used = new Set<string>();
-    const ordered: string[] = [];
-    for (const { line } of lines) {
-        const isScene = /is the location/i.test(line);
-        const pool = entities.filter((entity) => !used.has(entity.id) && (isScene ? entity.kind === "scene" : entity.kind !== "scene"));
-        const hit = pool.find((entity) => lineHitsCard(line, entity));
-        let entity = hit ?? null;
-        if (!entity && isScene) entity = pool[0] ?? null;
-        if (entity) {
-            used.add(entity.id);
-            ordered.push(entity.id);
-        } else {
-            ordered.push("");
-        }
-    }
-    return ordered;
+/**
+ * 资产编号表：编译步骤（5 格式编译）的唯一权威参考清单。
+ * 编号、种类直接取自「3 资产提取」写进设定卡 sourceText 的 <Subject N>/<Picture N> 标签，
+ * 与卡一一对应；表外人物/物件不得占号。
+ */
+export function assetRosterText(entities: StudioEntity[]): string {
+    const rows = entities
+        .map((card) => {
+            const src = String(card.sourceText || "");
+            const subject = tagNumbers(src, "Subject")[0];
+            if (!subject) return null;
+            const picture = tagNumbers(src, "Picture")[0];
+            const audio = tagNumbers(src, "Audio")[0];
+            const kind =
+                card.kind === "scene"
+                    ? "scene 场景卡（定义行必须写成 the location/scene，绝不能写成人物或塞进人物动作）"
+                    : card.kind === "character"
+                      ? `character${card.species ? `/${card.species}` : ""}`
+                      : "prop";
+            return {
+                subject,
+                line: `<Subject ${subject}>${picture ? ` / <Picture ${picture}>` : ""}${audio ? ` / <Audio ${audio}>` : ""} | ${kind} | ${card.name}`,
+            };
+        })
+        .filter((row): row is { subject: number; line: string } => Boolean(row))
+        .sort((a, b) => a.subject - b.subject);
+    if (!rows.length) return "";
+    return [
+        "【资产编号表 · 唯一权威（来自已建设定卡，编号与种类不得改动）】",
+        ...rows.map((row) => row.line),
+        "规则：<Subject N> / <Picture N> 只能取自上表且号=卡；scene 号的 subject_definitions 定义行写场景本身（如 the location / the living room and entryway…），拍人时把 <Subject 场景号> 当空间来源写，绝不把该号定义成人物；表外角色（如主人这类没建卡的）只写动作与外形文字，严禁写 <Subject N>/<Picture N>、严禁占用或顶替任何号；正文里不要在每个 <Subject N> 后都套 from <Picture N>，只有该号确实有对应图时才写。",
+    ].join("\n");
 }
 
 /**
@@ -231,15 +264,16 @@ export function orderedShotEntities(shot: StudioShot, entities: StudioEntity[]) 
     // 不再兜底挂上——否则重建资产后旧 id 残留，会把错的人物参考图又带回本段。
     const fromPrompt = promptSubjectCards(shot.text, entities);
     if (fromPrompt.length) {
+        // 正文写了几号主体就挂几张卡，顺序照正文的号序（=<Picture N> 的号序）。
+        // 正文没写到的场景卡不再硬挂、也不再把场景顶到第 1 位：新模板里场景图走首帧槽位，
+        // 不强制占 1 号；硬顶会把正文 <Picture 1> 对到场景卡上，四张参考图整段错位。
         const bodyDefinesPeople = fromPrompt.some((entity) => entity.kind !== "scene");
         const merged = [...fromPrompt];
         for (const entity of ordered) {
             if (merged.includes(entity)) continue;
-            if (bodyDefinesPeople && entity.kind !== "scene") continue;
+            if (entity.kind === "scene" || bodyDefinesPeople) continue;
             merged.push(entity);
         }
-        const sceneIndex = merged.findIndex((entity) => entity.kind === "scene");
-        if (sceneIndex > 0) merged.unshift(merged.splice(sceneIndex, 1)[0]);
         return merged;
     }
     return ordered;

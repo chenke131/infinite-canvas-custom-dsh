@@ -1,6 +1,7 @@
 // 分镜 → 视频：把一段的六段式正文 + 本段参考图/音色，直接打到本机网关跑 H3。
 // 走的是画布「生成视频」同一条通道（POST /v1/videos），不另造一套接口。
 import { clampVideoSeconds, computeVideoSize, inferVideoRatio, parseVideoResolution } from "@/lib/media-size";
+import { SEGMENT_OUTPUT_SECONDS } from "@/lib/studio/director-flow";
 import { boolConfig, modelOptionName, type AiConfig } from "@/stores/use-config-store";
 import { getMediaBlob, uploadMediaFile } from "@/services/file-storage";
 import { getImageBlob } from "@/services/image-storage";
@@ -40,6 +41,8 @@ export type DirectVideoProgress = {
     /** 0–1 */
     percent: number;
     detail?: string;
+    /** 采样中的实时预览帧地址（网关代理 ComfyUI preview，可能没有） */
+    preview?: string;
 };
 
 export type DirectVideoResult = {
@@ -56,8 +59,27 @@ export type DirectVideoResult = {
     prevClipIndex: number;
 };
 
-function sleep(ms: number) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+function cancelledError() {
+    return new DOMException("已取消生成", "AbortError");
+}
+
+/** 可被 AbortSignal 立刻打断的等待：点「取消生成」不用等下一轮轮询跑完 */
+function sleep(ms: number, signal?: AbortSignal) {
+    return new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) {
+            reject(cancelledError());
+            return;
+        }
+        const onAbort = () => {
+            clearTimeout(timer);
+            reject(cancelledError());
+        };
+        const timer = setTimeout(() => {
+            signal?.removeEventListener("abort", onAbort);
+            resolve();
+        }, ms);
+        signal?.addEventListener("abort", onAbort, { once: true });
+    });
 }
 
 /**
@@ -158,7 +180,7 @@ export async function generateShotVideo(input: {
     const cfg = { ...(input.config ?? ({} as Partial<AiConfig>)), ...ov };
     const pickedRaw = (input.videoModel || input.config?.videoModel || "").trim() || DEFAULT_VIDEO_MODEL;
     const model = modelOptionName(pickedRaw);
-    const seconds = Number(clampVideoSeconds(cfg.videoSeconds || String(input.seconds || 10.125)));
+    const seconds = Number(clampVideoSeconds(cfg.videoSeconds || String(input.seconds || SEGMENT_OUTPUT_SECONDS)));
     const resolution = parseVideoResolution(cfg.vquality);
     const size = normalizeSize(cfg.size || "", resolution);
     const ratio = inferVideoRatio(cfg.size || "");
@@ -168,10 +190,9 @@ export async function generateShotVideo(input: {
     if (!shot.text.trim()) throw new Error("这段还没出词，先点「出词（本段）」");
     const ordered = orderedShotEntities(shot, entities);
     if (!ordered.length) throw new Error("这段没绑到设定卡，先回设定页确认卡片");
-    const sceneCard = ordered[0]?.kind === "scene" ? ordered[0] : ordered.find((entity) => entity.kind === "scene");
-    if (!sceneCard) throw new Error("这段没绑到场景卡——先回设定页确认场景卡在，再重出/重绑本段。");
-    if (!sceneCard.coverImage) throw new Error(`场景卡「${sceneCard.name}」还没有图——空镜图是 <Picture 1>（LOCATION）的参考，缺了它会拿人物四视图顶位，视频会乱跳像快进；先去设定页给场景卡出图。`);
-    if (ordered[0]?.kind !== "scene") ordered.unshift(...ordered.splice(ordered.indexOf(sceneCard), 1));
+    // 段里有场景卡才要求它有图；正文没给场景占号时（新模板场景图走首帧槽位）不硬塞场景图，免得图号错位
+    const sceneCard = ordered.find((entity) => entity.kind === "scene");
+    if (sceneCard && !sceneCard.coverImage) throw new Error(`场景卡「${sceneCard.name}」还没有图——空镜图是场景参考，缺了它会拿人物四视图顶位，视频会乱跳像快进；先去设定页给场景卡出图。`);
     const defNumbers = new Set([...String(shot.text || "").matchAll(/^\s*<Subject\s+(\d+)>/gm)].map((m) => m[1]));
     if (ordered.length > 1 && defNumbers.size < ordered.length) {
         throw new Error(
@@ -260,20 +281,44 @@ export async function generateShotVideo(input: {
     const task = (await submit.json()) as { id?: string };
     if (!task?.id) throw new Error("网关没返回任务号");
 
-    let state: { status?: string; progress?: number; steps?: { step: number; total: number }; error?: { message?: string } } = {};
-    for (;;) {
-        await sleep(2500);
-        const poll = await fetch(`${gateway}/v1/videos/${task.id}`, { signal });
-        if (!poll.ok) throw new Error(`查任务失败：${await readError(poll)}`);
-        state = await poll.json();
-        if (state.status === "failed" || state.status === "cancelled") {
-            throw new Error(state.error?.message || "生成失败");
+    // 拿到任务号后立刻挂取消监听：点「取消生成」直接叫网关停掉 ComfyUI 任务，
+    // 而不是只断开本地等待、让显卡白白把这一条跑完
+    const cancelGatewayTask = () => {
+        void fetch(`${gateway}/v1/videos/${task.id}/cancel`, { method: "POST", keepalive: true }).catch(() => undefined);
+    };
+    if (signal) {
+        if (signal.aborted) cancelGatewayTask();
+        else signal.addEventListener("abort", cancelGatewayTask, { once: true });
+    }
+
+    let state: { status?: string; progress?: number; steps?: { step: number; total: number }; preview?: { url?: string }; error?: { message?: string } } = {};
+    try {
+        for (;;) {
+            if (signal?.aborted) throw cancelledError();
+            await sleep(2500, signal);
+            const poll = await fetch(`${gateway}/v1/videos/${task.id}`, { signal });
+            if (!poll.ok) throw new Error(`查任务失败：${await readError(poll)}`);
+            state = await poll.json();
+            if (signal?.aborted) throw cancelledError();
+            if (state.status === "failed" || state.status === "cancelled") {
+                throw new Error(state.error?.message || "生成失败");
+            }
+            const raw = Number(state.progress) || 0;
+            const ratio = raw > 1 ? raw / 100 : raw;
+            // 步进进度优先取网关的实时步数（ComfyUI progress_state），比任务级 progress 平滑
+            const steps = state.steps?.total ? state.steps : null;
+            const stepRatio = steps ? Math.min(1, Math.max(0, (Number(steps.step) || 0) / steps.total)) : ratio;
+            const detail = steps ? `第 ${Number(steps.step) || 0}/${steps.total} 步` : "采样中";
+            const previewUrl = state.preview?.url
+                ? /^https?:\/\//i.test(state.preview.url)
+                    ? state.preview.url
+                    : `${gateway}${state.preview.url}`
+                : undefined;
+            onProgress?.({ stage: "run", percent: 0.08 + Math.min(0.86, stepRatio * 0.86), detail: `${detail} · ${Math.round(stepRatio * 100)}%`, preview: previewUrl });
+            if (state.status === "completed") break;
         }
-        const raw = Number(state.progress) || 0;
-        const ratio = raw > 1 ? raw / 100 : raw;
-        const scale = state.steps?.total ? `第 ${state.steps.step}/${state.steps.total} 步` : "采样中";
-        onProgress?.({ stage: "run", percent: 0.08 + Math.min(0.86, ratio * 0.86), detail: `${scale} · ${Math.round(ratio * 100)}%` });
-        if (state.status === "completed") break;
+    } finally {
+        signal?.removeEventListener("abort", cancelGatewayTask);
     }
 
     onProgress?.({ stage: "download", percent: 0.94, detail: "取成片" });
@@ -281,6 +326,7 @@ export async function generateShotVideo(input: {
     if (!content.ok) throw new Error(`取成片失败：${await readError(content)}`);
     const blob = await content.blob();
     if (!blob.size) throw new Error("成片是空的");
+    if (signal?.aborted) throw cancelledError();
 
     onProgress?.({ stage: "save", percent: 0.98, detail: "存进本地" });
     const saved = await uploadMediaFile(blob, `shot-${(shot.no || "seg").replace(/[^\w-]/g, "")}`);

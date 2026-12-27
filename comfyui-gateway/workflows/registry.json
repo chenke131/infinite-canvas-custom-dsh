@@ -2346,61 +2346,265 @@
       "hidden": false
     },
     {
-      "id": "image-z-image-turbo-2",
-      "name": "image-z-image-turbo-2",
+      "id": "image-moss-krea2-v3",
+      "name": "image-moss-krea2-v3",
       "type": "image",
-      "description": "",
-      "file": "image-z-image-turbo-2.json",
+      "label": "最终幻想 MOSS + Krea2 V3（真实版）",
+      "description": "不接参考图 = 文生图（MOSS 4步底图 → Krea2 9步精修）；画布接 1 张参考图 = 图生图（MOSS 6步/0.6降噪 → Krea2 精修）；Kandinsky SR 超分链路默认旁路。",
+      "file": "image-moss-krea2-v3-t2i.json",
       "bindings": {
         "prompt": {
-          "node": "5",
+          "node": "12",
+          "input": "value"
+        },
+        "negative": {
+          "node": "15",
           "input": "text"
         },
         "width": {
-          "node": "7",
+          "node": "2",
           "input": "width",
           "from": "size.width",
-          "default": 832
+          "transform": "snap16",
+          "default": 1344
         },
         "height": {
-          "node": "7",
+          "node": "2",
           "input": "height",
           "from": "size.height",
-          "default": 1216
+          "transform": "snap16",
+          "default": 768
         },
         "batch": {
-          "node": "7",
+          "node": "2",
           "input": "batch_size",
           "from": "count",
           "default": 1
         },
         "seed": {
-          "node": "4",
+          "node": "30",
           "input": "seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        },
+        "kreaSeed": {
+          "node": "21",
+          "input": "noise_seed",
+          "from": "params.seed",
+          "transform": "int",
           "random": true
         },
         "steps": {
-          "node": "4",
+          "node": "30",
           "input": "steps",
           "from": "quality.steps",
-          "default": 8
+          "default": 4
         },
         "cfg": {
-          "node": "4",
+          "node": "30",
           "input": "cfg",
           "from": "quality.cfg",
-          "default": 1
+          "default": 2.1
+        },
+        "image": {
+          "node": "900",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "modes": [
+            "__i2i_only__"
+          ]
         }
+      },
+      "variants": {
+        "i2i": {
+          "file": "image-moss-krea2-v3-i2i.json",
+          "bindings": {
+            "prompt": {
+              "node": "12",
+              "input": "value"
+            },
+            "negative": {
+              "node": "15",
+              "input": "text"
+            },
+            "image": {
+              "node": "900",
+              "input": "image",
+              "from": "image",
+              "imageIndex": 0,
+              "required": true
+            },
+            "seed": {
+              "node": "30",
+              "input": "seed",
+              "from": "params.seed",
+              "transform": "int",
+              "random": true
+            },
+            "kreaSeed": {
+              "node": "21",
+              "input": "noise_seed",
+              "from": "params.seed",
+              "transform": "int",
+              "random": true
+            },
+            "steps": {
+              "node": "30",
+              "input": "steps",
+              "from": "quality.steps",
+              "default": 6
+            },
+            "denoise": {
+              "node": "30",
+              "input": "denoise",
+              "from": "params.denoise",
+              "default": 0.6
+            },
+            "cfg": {
+              "node": "30",
+              "input": "cfg",
+              "from": "quality.cfg",
+              "default": 2.1
+            }
+          },
+          "label": "图生图",
+          "source": {
+            "kind": "path",
+            "path": "D:////InfiniteCanvas////comfyui-gateway////workflows////image-moss-krea2-v3-i2i.json"
+          }
+        }
+      },
+      "variantLabels": {
+        "i2i": "图生图"
+      },
+      "editModeFallback": true,
+      "defaults": {},
+      "presets": {},
+      "parameters": [],
+      "lora": null,
+      "importedAt": "2026-12-24T14:40:02.255Z",
+      "source": {
+        "kind": "path",
+        "path": "D:////InfiniteCanvas////comfyui-gateway////workflows////image-moss-krea2-v3-t2i.json"
+      },
+      "hidden": false
+    },
+    {
+      "id": "image-qwen21",
+      "name": "image-qwen21",
+      "type": "image",
+      "label": "Qwen Image 2.1 极速扩图（Formless）",
+      "description": "Formless 极速扩图：接 1 张参考图，按扩图框四边像素（或预设 左629/上240/右483/下263）自然外扩，Qwen2.1 Turbo 9 步采样后无缝还原。",
+      "file": "image-formless-qwen21-outpaint.json",
+      "bindings": {
+        "prompt": {
+          "node": "2",
+          "input": "value"
+        },
+        "image": {
+          "node": "1",
+          "input": "image",
+          "from": "image",
+          "imageIndex": 0,
+          "required": true
+        },
+        "left": {
+          "node": "1",
+          "input": "left",
+          "from": "params.left",
+          "default": 629
+        },
+        "top": {
+          "node": "1",
+          "input": "top",
+          "from": "params.top",
+          "default": 240
+        },
+        "right": {
+          "node": "1",
+          "input": "right",
+          "from": "params.right",
+          "default": 483
+        },
+        "bottom": {
+          "node": "1",
+          "input": "bottom",
+          "from": "params.bottom",
+          "default": 263
+        },
+        "seed": {
+          "node": "11",
+          "input": "noise_seed",
+          "from": "params.seed",
+          "transform": "int",
+          "random": true
+        }
+      },
+      "variants": {
+        "outpaint": {
+          "file": "image-formless-qwen21-outpaint.json",
+          "label": "扩图",
+          "bindings": {
+            "prompt": {
+              "node": "2",
+              "input": "value"
+            },
+            "image": {
+              "node": "1",
+              "input": "image",
+              "from": "image",
+              "imageIndex": 0,
+              "required": true
+            },
+            "left": {
+              "node": "1",
+              "input": "left",
+              "from": "params.left",
+              "default": 629
+            },
+            "top": {
+              "node": "1",
+              "input": "top",
+              "from": "params.top",
+              "default": 240
+            },
+            "right": {
+              "node": "1",
+              "input": "right",
+              "from": "params.right",
+              "default": 483
+            },
+            "bottom": {
+              "node": "1",
+              "input": "bottom",
+              "from": "params.bottom",
+              "default": 263
+            },
+            "seed": {
+              "node": "11",
+              "input": "noise_seed",
+              "from": "params.seed",
+              "transform": "int",
+              "random": true
+            }
+          }
+        }
+      },
+      "variantLabels": {
+        "outpaint": "扩图"
       },
       "defaults": {},
       "presets": {},
       "parameters": [],
       "lora": null,
-      "importedAt": "2026-12-21T16:25:17.540Z",
+      "importedAt": "2026-12-24T14:52:52.794Z",
       "source": {
         "kind": "path",
-        "path": "D:\\InfiniteCanvas\\comfyui-gateway\\workflows\\z-image-turbo.json"
-      }
+        "path": "D:////InfiniteCanvas////comfyui-gateway////workflows////image-formless-qwen21-outpaint.json"
+      },
+      "hidden": false
     }
   ]
 }

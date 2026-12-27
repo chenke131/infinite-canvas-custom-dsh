@@ -1,0 +1,228 @@
+{
+  "1": {
+    "class_type": "H3ExactCanvas",
+    "inputs": {
+      "image": "SCENE-001__-0bb974fe.png",
+      "rotation": 0,
+      "aspect": "自由",
+      "x": 0,
+      "y": 0,
+      "width": 0,
+      "height": 0,
+      "left": 629,
+      "top": 240,
+      "right": 483,
+      "bottom": 263,
+      "feather": 24,
+      "multiple": 1,
+      "fill": "#808080",
+      "scale": false,
+      "megapixels": 16,
+      "method": "兰索斯",
+      "steps": 32,
+      "keep_picture": false
+    }
+  },
+  "2": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": ""
+    },
+    "_meta": {
+      "title": "补充提示词（可留空，默认自然延展）"
+    }
+  },
+  "3": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "Qwen2.1\\qwen_image_2.1_turbo_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "4": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "3",
+        0
+      ],
+      "lora_name": "Qwen2.1\\2.1\\扩图qwen-image-2.1-outpaint-v2.safetensors",
+      "strength_model": 0.7
+    }
+  },
+  "5": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+      "type": "qwen_image",
+      "device": "default"
+    }
+  },
+  "6": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "Qwen\\qwen_image_2.1_vae_bf16.safetensors"
+    }
+  },
+  "7": {
+    "class_type": "H3ExactOutpaintCrop",
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "mask": [
+        "1",
+        1
+      ],
+      "max_size": 2048,
+      "min_size": 1024,
+      "context_ratio": 0.67,
+      "multiple": 32
+    },
+    "_meta": {
+      "title": "扩图智能裁剪（调节最大采样尺寸）"
+    }
+  },
+  "8": {
+    "class_type": "StringConcatenate",
+    "inputs": {
+      "string_b": [
+        "2",
+        0
+      ],
+      "string_a": "移除图像中的灰色区域，无缝自然延展为完整图像。",
+      "delimiter": ""
+    },
+    "_meta": {
+      "title": "固定扩图指令 + 补充提示词"
+    }
+  },
+  "9": {
+    "class_type": "TextEncodeQwenImage21",
+    "inputs": {
+      "clip": [
+        "5",
+        0
+      ],
+      "images.image_1": [
+        "7",
+        1
+      ],
+      "vae": [
+        "6",
+        0
+      ],
+      "prompt": [
+        "8",
+        0
+      ],
+      "negative_prompt": "",
+      "resolution": 0
+    }
+  },
+  "10": {
+    "class_type": "BasicGuider",
+    "inputs": {
+      "model": [
+        "4",
+        0
+      ],
+      "conditioning": [
+        "9",
+        0
+      ]
+    }
+  },
+  "11": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 584565471369177
+    },
+    "_meta": {
+      "title": "随机种子"
+    }
+  },
+  "12": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    }
+  },
+  "13": {
+    "class_type": "ManualSigmas",
+    "inputs": {
+      "sigmas": "1.0, 0.978453, 0.954180, 0.926626, 0.895080, 0.845148, 0.704534, 0.414568, 0.150000, 0"
+    },
+    "_meta": {
+      "title": "Turbo 9 步 Sigmas"
+    }
+  },
+  "14": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": [
+        "11",
+        0
+      ],
+      "guider": [
+        "10",
+        0
+      ],
+      "sampler": [
+        "12",
+        0
+      ],
+      "sigmas": [
+        "13",
+        0
+      ],
+      "latent_image": [
+        "9",
+        2
+      ]
+    }
+  },
+  "15": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "14",
+        0
+      ],
+      "vae": [
+        "6",
+        0
+      ]
+    }
+  },
+  "16": {
+    "class_type": "H3ExactMaskRestore",
+    "inputs": {
+      "seam": [
+        "7",
+        0
+      ],
+      "cropped_image": [
+        "15",
+        0
+      ],
+      "expand_percent": 3,
+      "feather_percent": 3,
+      "color_strength": 1
+    }
+  },
+  "18": {
+    "class_type": "H3ExactSaveImage",
+    "inputs": {
+      "images": [
+        "16",
+        0
+      ],
+      "save_path": "",
+      "filename_prefix": "Qwen21_Outpaint",
+      "format": "PNG（无损极限压缩）",
+      "save_metadata": false
+    }
+  }
+}

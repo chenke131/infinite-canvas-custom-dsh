@@ -205,6 +205,16 @@ export function boardCutKind(board?: string): "continue" | "cut" | "same" | null
 }
 
 /**
+ * 编译稿（六段式）的段界机器判据：summary 前缀含 `video continuation` = 续接上一段；
+ * 不含（keyframe completion / reference generation 等）= 硬切起头（换场或同场硬切）。
+ * 与 5 格式编译指令第 10 条配套：续接段必须写 video continuation，硬切段不许写。
+ */
+export function compiledCutKind(text: string): "continue" | "cut" {
+    const summary = /summary:\s*([^\n]+)/i.exec(String(text || ""))?.[1] || "";
+    return /\bvideo continuation\b/i.test(summary) ? "continue" : "cut";
+}
+
+/**
  * 判据 → 改法：把每一条报错翻成「这一格补什么、判据认哪些词」。
  * 纠错时逐条附给模型——只把报错原话再念一遍，模型只能猜怎么写算过，于是来回试五轮。
  */

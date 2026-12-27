@@ -73,6 +73,7 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, onParamsCha
     const count = Math.max(1, Math.min(15, Math.floor(Math.abs(Number(config.count)) || 1)));
     const activeSize = config.size || "auto";
     const qwen = qwenModelInfo(config);
+    const qwenMode = qwen ? String(config.imageMode || (qwen.modes.includes("t2i") ? "t2i" : qwen.modes[0]) || "t2i") : "";
     const editCanvasRatio = String((config.params as Record<string, unknown> | undefined)?.editCanvasRatio || "auto");
     const updateOpen = (nextOpen: boolean) => {
         setOpen(nextOpen);
@@ -109,7 +110,7 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, onParamsCha
             <span ref={buttonRef} className="inline-flex min-w-0">
                 <Button size="small" type="text" className={buttonClassName || "!h-8 !max-w-[180px] !justify-start !rounded-full !px-2.5"} style={{ background: theme.node.fill, color: theme.node.text }} icon={<Settings2 className="size-3.5" />} onClick={() => updateOpen(!open)}>
                     <span className="truncate">
-                        {qwen ? `${qwen.labels[String(config.imageMode || "t2i")] || qwen.labels.t2i || qwen.labels.edit}${String(config.imageMode || "t2i") === "t2i" ? "" : String(config.imageMode || "t2i") === "edit" ? ` · ${editCanvasRatio === "auto" ? "跟随首图" : editCanvasRatio}` : " · 跟随原图"}` : `${isUpscaleWorkflow(config) ? "" : `${imageSizeLabel(activeSize)} · `}${t("canvas.controls.images", { count })}`}
+                        {qwen ? `${qwen.labels[qwenMode] || qwen.labels.t2i || qwen.labels.edit}${qwenMode === "t2i" ? "" : qwenMode === "edit" ? ` · ${editCanvasRatio === "auto" ? "跟随首图" : editCanvasRatio}` : " · 跟随原图"}` : `${isUpscaleWorkflow(config) ? "" : `${imageSizeLabel(activeSize)} · `}${t("canvas.controls.images", { count })}`}
                     </span>
                 </Button>
             </span>
@@ -145,7 +146,7 @@ function ImageSettingsPortal({
 }) {
     const qwen = qwenModelInfo(config);
     const moss = mossModelInfo(config);
-    const qwenMode = String(config.imageMode || "t2i");
+    const qwenMode = String(config.imageMode || (qwen?.modes.includes("t2i") ? "t2i" : qwen?.modes[0]) || "t2i");
     const refResolution = String((config.params as Record<string, unknown> | undefined)?.resolution ?? 1024);
     const editCanvasRatio = String((config.params as Record<string, unknown> | undefined)?.editCanvasRatio || "auto");
     const width = 356;
@@ -248,7 +249,7 @@ function ImageSettingsPortal({
                                 </div>
                                 <ImageSettingsPanel config={config} onConfigChange={(key, value) => onConfigChange(key, value)} theme={theme} className="space-y-4" maxCount={10} showSize={false} />
                             </div>
-                        ) : (
+                        ) : qwen.modes.includes("t2i") ? (
                             <div className="space-y-2 rounded-xl border p-3" style={{ borderColor: theme.node.stroke }}>
                                 <div className="flex items-center justify-between gap-3">
                                     <SettingTitle color={theme.node.muted}>透明背景</SettingTitle>
@@ -258,7 +259,7 @@ function ImageSettingsPortal({
                                     仅 Qwen Image 2.1 支持；透明输出保存为 PNG，保留 alpha。
                                 </div>
                             </div>
-                        )}
+                        ) : null}
                     </div>
                 </div>
             ) : (

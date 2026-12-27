@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { BaseModelPicker, WorkflowModelPicker } from "@/components/model-picker";
 import { CONFIG_COMPOSER_ENABLED } from "@/constant/canvas";
 import { RESTRICTED } from "@/constant/app-mode";
-import { defaultConfig, resolveModelForCapability, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
+import { channelModelOf, defaultConfig, resolveModelForCapability, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 
 import { useCanvasTheme } from "@/lib/canvas/use-canvas-theme";
 import { videoModelForWorkflow, videoModelModePatch, videoWorkflowId, isNoVdnWorkflowId } from "@/lib/canvas/video-model-mode";
@@ -128,7 +128,7 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigC
 
             <div className="mb-2 grid min-w-0 cursor-default grid-cols-[minmax(0,1fr)_148px] items-center gap-2" onMouseDown={(event) => event.stopPropagation()}>
                 <div className="flex min-w-0 flex-col gap-1">
-                    <WorkflowModelPicker className="canvas-compact-control h-10" config={config} value={config.model} onChange={(model) => onConfigChange(node.id, mode === "video" ? videoModelModePatch(config, model) : { model })} capability={mode} onMissingConfig={() => openConfigDialog(true)} fullWidth />
+                    <WorkflowModelPicker className="canvas-compact-control h-10" config={config} value={config.model} onChange={(model) => onConfigChange(node.id, mode === "video" ? videoModelModePatch(config, model) : { model, ...(mode === "image" && channelModelOf(config, model)?.model?.workflowId !== "image-qwen21" ? { imageMode: undefined } : {}) })} capability={mode} onMissingConfig={() => openConfigDialog(true)} fullWidth />
                     <BaseModelPicker className="canvas-compact-control h-10" config={config} value={config.model} onChange={(model) => onConfigChange(node.id, { model })} fullWidth />
                 </div>
                 {mode === "video" ? (

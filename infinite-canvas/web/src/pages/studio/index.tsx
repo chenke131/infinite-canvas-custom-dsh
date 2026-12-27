@@ -2,37 +2,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { nanoid } from "nanoid";
 
-import { StudioAutopilot } from "@/components/studio/studio-autopilot";
+import { StudioDirectorFlow } from "@/components/studio/studio-director-flow";
 import { StudioEntityCard } from "@/components/studio/studio-entity-card";
 import { StudioEntityEditor } from "@/components/studio/studio-entity-editor";
-import { StudioSkillEditor } from "@/components/studio/studio-skill-editor";
 import { StudioStoryboard } from "@/components/studio/studio-storyboard";
-import { StudioWriter } from "@/components/studio/studio-writer";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { mergeAutopilot, type AutopilotResult } from "@/lib/studio/autopilot";
-import { extractByModel, mergeExtracted, sanitizeLookStyle, shotsDigest, splitScenes } from "@/lib/studio/studio-extract";
+import { sanitizeLookStyle, splitScenes } from "@/lib/studio/studio-extract";
+import { loadDirectorManifest, runDirectorStep, SEGMENT_OUTPUT_SECONDS } from "@/lib/studio/director-flow";
 import { readScriptFile, SCRIPT_FILE_ACCEPT, scriptFormatLabel } from "@/lib/studio/script-import";
-import { allSkills, resolveSkill } from "@/lib/studio/skills";
-import { generateEntityImage } from "@/lib/studio/studio-generate";
+import { resolveSkill } from "@/lib/studio/skills";
+import { ENTITY_SHEET_VERSION, generateEntityImage } from "@/lib/studio/studio-generate";
 import { fetchModelParams, type StudioModelParam } from "@/lib/studio/studio-model-params";
 import { sendShotToCanvas } from "@/lib/studio/studio-to-canvas";
-import { SEGMENT_SECONDS } from "@/lib/studio/storyboard";
-import { boardCutKind } from "@/lib/studio/studio-board";
-import { matchSubjects, resolveSceneEntity } from "@/lib/studio/studio-roster";
+import { boardCutKind, compiledCutKind } from "@/lib/studio/studio-board";
+import { assetRosterText, matchSubjects, resolveSceneEntity } from "@/lib/studio/studio-roster";
 import { imageSizePresets } from "@/lib/media-size";
+import { cleanSceneGroup, isLegacyFramingCard } from "@/lib/studio/scene-group";
 import { resolveMediaUrl, uploadMediaFile } from "@/services/file-storage";
+import { requestMossTtsAudio } from "@/services/api/audio";
 import { uploadImage } from "@/services/image-storage";
 import { flushCanvasPersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useEffectiveConfig, modelOptionLabel, selectableModelsByCapability } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
-import { normalizeStudio, STUDIO_ENTITY_KIND_LABEL, STUDIO_ENTITY_KINDS, type StudioData, type StudioEntity, type StudioEntityKind, type StudioShot, type StudioSkill } from "@/types/studio";
+import { normalizeStudio, STUDIO_ENTITY_KIND_LABEL, STUDIO_ENTITY_KINDS, type StudioData, type StudioEntity, type StudioEntityKind, type StudioShot } from "@/types/studio";
 
 /**
- * 顶部入口按新包十九环节的流程排列：
- * 剧本·改编（保留的独立编剧能力）→ 改稿 → 故事链·拆段 → 排镜·出词 → 资产反推 → 闸门 → 生成·收束。
- * 关键差异：资产反推排在出词之后（新包铁律 A14→A15，先有号才有图）。
+ * 顶部入口按 SKILL 流程排列：1 编剧 · 2 导演 → 3 资产提取 · 4 资产生成 → 5 格式编译 → 6 闸门核对 → 出片。
  */
-type StudioTab = "script" | "write" | "plan" | "shots" | "entities" | "gate" | "output";
+type StudioTab = "script" | "entities" | "shots" | "gate" | "output";
 
 /**
  * 读项目时洗一遍 LOOK：老数据里可能存着「唯一强调色为围裙油亮棕黄」，围裙是人穿的，
@@ -41,28 +38,30 @@ type StudioTab = "script" | "write" | "plan" | "shots" | "entities" | "gate" | "
 function loadStudio(value?: Partial<StudioData> | null): StudioData {
     const next = normalizeStudio(value);
     const clean = sanitizeLookStyle(next.style);
-    return clean && clean !== next.style ? { ...next, style: clean } : next;
+    // 页面重载/重新进入时不可能还有在途请求：遗留的「生成中」会把卡片永久锁死，这里恢复成可操作状态
+    const entities = next.entities.map((entity) =>
+        entity.status === "generating"
+            ? { ...entity, status: (entity.coverImage ? "done" : "idle") as StudioEntity["status"], error: undefined }
+            : entity,
+    );
+    return clean && clean !== next.style ? { ...next, entities, style: clean } : { ...next, entities };
 }
 
 const TAB_LABEL: Record<StudioTab, string> = {
-    script: "剧本·改编",
-    write: "改稿·扩写",
-    plan: "故事链·拆段",
-    shots: "排镜·出词",
-    entities: "资产反推",
+    script: "编剧 · 导演",
+    entities: "资产提取 · 生成",
+    shots: "格式编译",
     gate: "闸门核对",
-    output: "生成·收束",
+    output: "送画布 · 生视频",
 };
 
-/** 每个入口对应的新包环节，显示在标签下方，让流程顺序一眼可见 */
+/** 每个入口对应的 SKILL 流程步骤，显示在标签下方，让流程顺序一眼可见 */
 const TAB_STAGE: Record<StudioTab, string> = {
-    script: "编剧 · 独立",
-    write: "A1–A2",
-    plan: "A0–A2",
-    shots: "A3–A14",
-    entities: "A13 / A15",
-    gate: "A16",
-    output: "A17–A18",
+    script: "1 编剧 → 2 导演",
+    entities: "3 资产提取 → 4 资产生成",
+    shots: "5 格式编译",
+    gate: "6 闸门核对",
+    output: "出片",
 };
 
 export default function StudioPage() {
@@ -74,21 +73,29 @@ export default function StudioPage() {
     const themeName = useThemeStore((state) => state.theme);
     const theme = canvasThemes[themeName] || canvasThemes.dark;
 
-    const [studio, setStudio] = useState<StudioData>(() => loadStudio(project?.studio));
+    const [studio, setStudio] = useState<StudioData>(() => {
+        const base = loadStudio(project?.studio);
+        try {
+            const raw = id ? window.localStorage.getItem(`director-flow:${id}`) : null;
+            if (raw) return { ...base, directorFlow: JSON.parse(raw) as StudioData["directorFlow"] };
+        } catch {
+            // 忽略损坏的本地缓存，回退到项目数据
+        }
+        return base;
+    });
     const [tab, setTab] = useState<StudioTab>("script");
     const [filter, setFilter] = useState<"all" | StudioEntityKind>("all");
     const [editing, setEditing] = useState<StudioEntity | null>(null);
-    const [editingSkill, setEditingSkill] = useState<StudioSkill | null>(null);
     const [extracting, setExtracting] = useState(false);
     const [extractNote, setExtractNote] = useState("");
     const [extractStream, setExtractStream] = useState("");
-    const [showAutopilot, setShowAutopilot] = useState(false);
     const [paramOpen, setParamOpen] = useState(false);
     const [paramList, setParamList] = useState<StudioModelParam[]>([]);
     const [paramLoading, setParamLoading] = useState(false);
     const [paramError, setParamError] = useState("");
     const [paramQuery, setParamQuery] = useState("");
     const [preview, setPreview] = useState<{ url: string; name: string } | null>(null);
+    const [voiceDraft, setVoiceDraft] = useState<{ entity: StudioEntity; line: string; instruction: string; error: string; busy: boolean } | null>(null);
 
     const studioRef = useRef(studio);
     const syncedRef = useRef("");
@@ -113,9 +120,8 @@ export default function StudioPage() {
         setStudio(next);
     }, [project]);
 
-    // 解析方案：内置 + 自定义，当前选中的决定「怎么切场、按什么规范提取」
-    const skills = useMemo(() => allSkills(studio), [studio.customSkills]);
-    const skill = useMemo(() => resolveSkill(studio), [studio.skillId, studio.customSkills]);
+    // 唯一解析方案：决定「怎么切场、按什么规范提取」
+    const skill = useMemo(() => resolveSkill(), []);
 
     const persist = useCallback(
         (next: StudioData) => {
@@ -138,10 +144,28 @@ export default function StudioPage() {
         navigate(`/canvas/${project?.id ?? ""}`);
     }, [persist, navigate, project?.id]);
 
+    /** 改稿/换剧本：清掉流程里旧稿的产物（3 资产提取、5 格式编译等），别让旧输出残留在步骤卡片里 */
+    const resetDirectorOutputs = useCallback(
+        (flow: StudioData["directorFlow"]): StudioData["directorFlow"] => {
+            if (!flow) return flow;
+            const cleared = { ...flow, input: undefined, outputs: {}, manual: {}, note: "" };
+            try {
+                if (id) window.localStorage.setItem(`director-flow:${id}`, JSON.stringify(cleared));
+            } catch {
+                // 本地存储不可用时仅写项目数据
+            }
+            return cleared;
+        },
+        [id],
+    );
+
     const handleScriptChange = useCallback(
         (value: string) => {
             // 场次表跟着正文同步重切，否则改稿按旧场次表合并会残留旧场
-            const next = { ...studioRef.current, script: value, scenes: splitScenes(value, skill) };
+            // 正文改动后清掉流程里手工改过的输入，让「1 编剧」直接吃最新正文
+            const prev = studioRef.current;
+            const directorFlow = resetDirectorOutputs(prev.directorFlow);
+            const next = { ...prev, script: value, scenes: splitScenes(value, skill), directorFlow };
             studioRef.current = next;
             setStudio(next);
             if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
@@ -149,7 +173,7 @@ export default function StudioPage() {
                 persist(studioRef.current);
             }, 700);
         },
-        [persist, skill],
+        [persist, resetDirectorOutputs, skill],
     );
 
     useEffect(() => {
@@ -177,47 +201,23 @@ export default function StudioPage() {
     const imageModels = useMemo(() => selectableModelsByCapability(config, "image"), [config]);
     const activeImageModel = studio.imageModel || config.model || config.imageModel || "";
 
-    const handleSaveSkill = useCallback(
-        (next: StudioSkill) => {
-            const prev = studioRef.current;
-            const custom = prev.customSkills || [];
-            const exists = custom.some((item) => item.id === next.id);
-            const nextCustom = exists ? custom.map((item) => (item.id === next.id ? next : item)) : [...custom, next];
-            persist({ ...prev, skillId: next.id, customSkills: nextCustom });
-            setExtractNote(`已保存解析方案「${next.name}」并设为当前方案`);
-        },
-        [persist],
-    );
-
-    const handleDeleteSkill = useCallback(
-        (target: StudioSkill) => {
-            if (target.builtin) return;
-            if (!window.confirm(`删除解析方案「${target.name}」？\n剧本、设定卡与分镜都不受影响，只是以后不能用这套切场规则。`)) return;
-            const prev = studioRef.current;
-            const nextCustom = (prev.customSkills || []).filter((item) => item.id !== target.id);
-            persist({ ...prev, customSkills: nextCustom, skillId: prev.skillId === target.id ? undefined : prev.skillId });
-            setEditingSkill((current) => (current && current.id === target.id ? null : current));
-            setExtractNote(`已删除解析方案「${target.name}」，已切回内置方案`);
-        },
-        [persist],
-    );
-
-
     const handleImportFile = useCallback(
         async (file: File) => {
             try {
                 const result = await readScriptFile(file);
                 if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-                const next = { ...studioRef.current, script: result.text, scenes: splitScenes(result.text, skill) };
+                const prev = studioRef.current;
+                const directorFlow = resetDirectorOutputs(prev.directorFlow);
+                const next = { ...prev, script: result.text, scenes: splitScenes(result.text, skill), directorFlow };
                 persist(next);
                 setTab("script");
                 const extra = [result.warning, `${next.scenes.length} 个场次`].filter(Boolean).join(" · ");
-                setExtractNote(`已导入 ${file.name}（${scriptFormatLabel(result.format)}，${result.text.length} 字${extra ? `，${extra}` : ""}）· 切场方案：${skill.name}`);
+                setExtractNote(`已导入 ${file.name}（${scriptFormatLabel(result.format)}，${result.text.length} 字${extra ? `，${extra}` : ""}）`);
             } catch (error) {
                 setExtractNote(`导入失败：${error instanceof Error ? error.message : String(error)}`);
             }
         },
-        [persist, skill],
+        [persist, resetDirectorOutputs, skill],
     );
 
     const patchEntity = useCallback(
@@ -238,29 +238,249 @@ export default function StudioPage() {
 
     const visibleEntities = useMemo(() => (filter === "all" ? studio.entities : studio.entities.filter((item) => item.kind === filter)), [filter, studio.entities]);
 
+    // 每张卡最多一个在途出图请求：取消按钮靠它中断请求，批次循环靠 canceledRef 判断「这张是用户主动取消的」
+    const genAbortRef = useRef<Map<string, AbortController>>(new Map());
+    const canceledRef = useRef<Set<string>>(new Set());
+
     const handleGenerate = useCallback(
         async (entity: StudioEntity, promptOverride?: string) => {
+            // 旧版同空间视角卡（沙发高台 / 茶几平视…）已停用：场景只保留每个空间一张全景母图，这类卡拒出图并提示删卡
+            if (entity.kind === "scene" && isLegacyFramingCard(entity.name)) {
+                patchEntity(entity.id, {
+                    status: "failed",
+                    error: `旧版同空间视角卡已停用：场景只保留每个空间一张「<空间名>全景」母图，请删除「${entity.name}」（重跑「3 资产提取」会自动清掉这类旧卡）`,
+                });
+                return;
+            }
+            genAbortRef.current.get(entity.id)?.abort();
+            const controller = new AbortController();
+            genAbortRef.current.set(entity.id, controller);
+            canceledRef.current.delete(entity.id);
             patchEntity(entity.id, { status: "generating", error: undefined });
             try {
                 const picked = studioRef.current.imageModel || "";
-                const overrides = studioRef.current.imageParams || {};
+                const params: Record<string, unknown> = { ...(config.params || {}), ...(studioRef.current.imageParams || {}) };
                 const imageConfig = {
                     ...config,
                     ...(picked ? { model: picked } : {}),
                     ...(studioRef.current.imageSize ? { size: studioRef.current.imageSize } : {}),
-                    ...(Object.keys(overrides).length ? { params: { ...(config.params || {}), ...overrides } } : {}),
+                    ...(Object.keys(params).length ? { params } : {}),
                 };
                 const result = await generateEntityImage(imageConfig, entity, studioRef.current.style, {
                     promptOverride,
                     look: studioRef.current.directorLook,
+                    signal: controller.signal,
                 });
-                patchEntity(entity.id, { status: "done", coverImage: result.storageKey, error: undefined });
+                if (controller.signal.aborted) return;
+                patchEntity(entity.id, { status: "done", coverImage: result.storageKey, sheetVer: ENTITY_SHEET_VERSION, error: undefined });
             } catch (error) {
+                // 用户点「取消生成」或又点了新的一次生成：旧请求的失败/取消不覆盖卡片状态
+                if (controller.signal.aborted) return;
                 patchEntity(entity.id, { status: "failed", error: error instanceof Error ? error.message : "生成失败" });
+            } finally {
+                if (genAbortRef.current.get(entity.id) === controller) genAbortRef.current.delete(entity.id);
             }
         },
         [config, patchEntity],
     );
+
+    // 取消生成：中断在途请求（本地网关会随连接断开取消 ComfyUI 任务），卡片立刻恢复到能再次点的状态
+    const handleCancelGenerate = useCallback(
+        (entity: StudioEntity) => {
+            canceledRef.current.add(entity.id);
+            const controller = genAbortRef.current.get(entity.id);
+            if (controller) {
+                genAbortRef.current.delete(entity.id);
+                controller.abort();
+            }
+            const live = studioRef.current.entities.find((item) => item.id === entity.id) || entity;
+            patchEntity(entity.id, {
+                status: live.coverImage ? "done" : "idle",
+                error: undefined,
+            });
+        },
+        [patchEntity],
+    );
+
+    // 导演助理流程：把「资产提取」输出的 JSON 清单写入设定卡
+    const handleApplyDirectorAssets = useCallback((text: string): string => {
+        const start = text.indexOf("{");
+        const end = text.lastIndexOf("}");
+        if (start < 0 || end <= start) return "资产提取未返回有效 JSON，清单未写入设定卡";
+        let parsed: { assets?: Array<{ subject?: unknown; picture?: unknown; audio?: unknown; kind?: unknown; species?: unknown; name?: unknown; needImage?: unknown; prompt?: unknown; sceneGroup?: unknown }> };
+        try {
+            parsed = JSON.parse(text.slice(start, end + 1));
+        } catch {
+            return "资产清单 JSON 解析失败，未写入设定卡";
+        }
+        const rawList = Array.isArray(parsed.assets) ? parsed.assets : [];
+        if (!rawList.length) return "资产清单为空（无参考资产，对应 T2VA 三核模式），未写入设定卡";
+        const now = new Date().toISOString();
+        const prev = studioRef.current;
+        // 场景卡 prompt 里已经出现的物件 = 场景陈设，不另建道具卡（机械兜底，防模型重复提取）
+        const nameKey = (value: string) => String(value || "").replace(/[\s\u200B-\u200D\uFEFF\u00A0()（）]/g, "");
+        const sceneText = nameKey([
+            ...rawList.filter((item) => item.kind === "scene").map((item) => `${item.name || ""} ${item.prompt || ""}`),
+            ...prev.entities.filter((e) => e.kind === "scene").map((e) => `${e.name} ${e.prompt}`),
+        ].join("\n"));
+        const list = rawList.filter((item) => {
+            if (item.kind !== "prop") return true;
+            const key = nameKey(String(item.name || ""));
+            return key.length < 2 || !sceneText.includes(key);
+        });
+        const dupIncoming = rawList.length - list.length;
+        const entities = [...prev.entities];
+        const mapping: string[] = [];
+        let added = 0;
+        let updated = 0;
+        let refreshed = 0;
+        for (const item of list) {
+            const kind: StudioEntityKind = item.kind === "character" || item.kind === "prop" ? item.kind : "scene";
+            const name = String(item.name || "").trim();
+            const prompt = String(item.prompt || "").trim();
+            if (!name || !prompt || item.needImage === false) continue;
+            // 同一空间的多张场景卡都写入：全景卡作母图，其余（特写/高台/平视/反打等）是派生视角卡，生成时自动挂本空间母图图生图
+            // 多空间（客厅 / 卧室 / 厨房 / 室外…）各有各的母图：sceneGroup 字段（或卡名/提示词里的空间名）区分归属
+            const sceneGroup: string | undefined = kind === "scene" ? cleanSceneGroup(typeof item.sceneGroup === "string" ? item.sceneGroup : "") || undefined : undefined;
+            // 宠物兜底识别：模型漏标 species 时按名称/提示词判定，避免再套人形四视图
+            const species: "human" | "animal" | undefined =
+                kind === "character"
+                    ? item.species === "animal" || item.species === "human"
+                        ? item.species
+                        : /cat|dog|kitten|puppy|pet|猫|狗|犬|宠物|兔|鸟|马|仓鼠/i.test(`${name} ${prompt}`)
+                          ? "animal"
+                          : "human"
+                    : undefined;
+            const tags = [
+                item.subject ? `<Subject ${String(item.subject).trim()}>` : "",
+                item.picture ? `<Picture ${String(item.picture).trim()}>` : "",
+                item.audio ? `<Audio ${String(item.audio).trim()}>` : "",
+            ].filter(Boolean).join(" / ");
+            if (tags) mapping.push(`${tags} ${name}`);
+            const found = entities.find((e) => e.name === name);
+            if (found) {
+                const changed = found.prompt !== prompt || found.species !== species;
+                entities[entities.indexOf(found)] = {
+                    ...found,
+                    prompt,
+                    promptLocked: true,
+                    species,
+                    sceneGroup,
+                    sourceText: tags || found.sourceText,
+                    // 描述或物种改过：旧图作废，等「4 资产生成」按新模板重出
+                    ...(changed ? { coverImage: undefined, sheetVer: undefined, status: "idle" as const } : {}),
+                    updatedAt: now,
+                };
+                updated++;
+                if (changed) refreshed++;
+            } else {
+                entities.push({ id: nanoid(), kind, name, species, sceneGroup, sourceText: tags, prompt, promptLocked: true, fields: [], images: [], status: "idle", createdAt: now, updatedAt: now });
+                added++;
+            }
+        }
+        // 旧版同空间视角卡（沙发高台 / 茶几平视…）与「已在场景图里、却仍单建」的重复道具卡：重提资产时一并清掉
+        const incoming = new Set(list.map((item) => String(item.name || "").trim()).filter(Boolean));
+        const dropped = entities.filter((e) =>
+            (e.kind === "scene" && isLegacyFramingCard(e.name) && !incoming.has(e.name)) ||
+            (e.kind === "prop" && nameKey(e.name).length >= 2 && sceneText.includes(nameKey(e.name))),
+        );
+        const kept = dropped.length ? entities.filter((e) => !dropped.includes(e)) : entities;
+        persist({ ...prev, entities: kept, sceneMasterId: undefined, sceneMasterIds: undefined });
+        const lines = mapping.length ? `；编号对照：${mapping.join("；")}` : "";
+        const dropNote = dropped.length ? `；已移除 ${dropped.length} 张重复/停用卡（${dropped.map((e) => e.name).join("、")}）——场景只保留每个空间一张全景母图，场景陈设不另建道具卡` : "";
+        const dedupNote = dupIncoming ? `；已剔除与场景陈设重复的道具 ${dupIncoming} 项` : "";
+        const refreshNote = refreshed ? `；其中 ${refreshed} 张描述已更新、旧图作废，点「4 资产生成」重出` : "";
+        return `已写入设定卡 ${added + updated} 张（新建 ${added} / 更新 ${updated}）${lines}${dedupNote}${refreshNote}${dropNote}`;
+    }, [persist]);
+
+    // 导演助理流程：按设定卡提示词逐张调用当前出图工作流（跳过已有图，不覆盖既定资产）
+    const handleGenerateDirectorAssets = useCallback(async (): Promise<string> => {
+        const all = studioRef.current.entities;
+        // 缺图、或主图是旧版设定模板出的（sheetVer 过期）都要重出；已按当前模板出好的才跳过
+        const pending = all.filter((e) => (e.prompt || "").trim() && (!e.coverImage || e.sheetVer !== ENTITY_SHEET_VERSION || e.status !== "done"));
+        if (!pending.length) return "没有待生成的设定卡（已全部出图或缺少提示词）";
+        let done = 0;
+        let failed = 0;
+        let canceledName = "";
+        for (const entity of pending) {
+            await handleGenerate(entity);
+            if (canceledRef.current.has(entity.id)) {
+                canceledName = entity.name;
+                break;
+            }
+            const after = studioRef.current.entities.find((e) => e.id === entity.id);
+            if (after?.status === "done") done++;
+            else failed++;
+        }
+        if (canceledName) return `资产生成已取消（取消于「${canceledName}」）：此前成功 ${done} 张，失败 ${failed} 张；剩余卡片未生成`;
+        return `资产生成完成：成功 ${done} 张，失败 ${failed} 张；缺图与旧模板的图已重出，已是当前模板的卡跳过（单张重出请到「资产提取 · 生成」页签）`;
+    }, [handleGenerate]);
+
+    // SKILL 流程状态：一次落盘，所有页签共用同一份，切页/刷新不丢
+    const patchDirectorFlow = useCallback((next: NonNullable<StudioData["directorFlow"]>) => {
+        try {
+            if (id) window.localStorage.setItem(`director-flow:${id}`, JSON.stringify(next));
+        } catch {
+            // 本地存储不可用时仍写入项目数据
+        }
+        persist({ ...studioRef.current, directorFlow: next });
+    }, [id, persist]);
+
+    // 把「5 格式编译」的分段结果按 ===== SEGMENT N ===== 灌进段列表，直接接送画布/直出
+    const handleImportCompiledSegments = useCallback(() => {
+        const compiled = studioRef.current.directorFlow?.outputs?.compile || "";
+        const parts = compiled
+            .split(/^=====\s*SEGMENT\s+\d+\s*=====$/m)
+            .map((part) => part.trim())
+            .filter(Boolean);
+        if (!parts.length) {
+            window.alert("还没有格式编译结果：先在「格式编译」页签执行「5 格式编译」。");
+            return;
+        }
+        const prev = studioRef.current;
+        if (prev.shots.length && !window.confirm(`将用编译出的 ${parts.length} 段替换当前 ${prev.shots.length} 段分镜，继续？`)) return;
+        // 场景表：同一张场景卡的段归同一场；场景卡换了就是换场硬切（场次序号顺次编排）
+        const sceneOrder = new Map<string, number>();
+        let prevSceneId = "";
+        const shots: StudioShot[] = parts.map((text, index) => {
+            // 正文定义了几号主体就绑几张卡，顺序照正文号序；对不上任何主体时才退回场景卡兜底
+            const ids = [...new Set(matchSubjects(text, prev.entities).filter(Boolean))];
+            const scene = ids.length ? undefined : resolveSceneEntity({ text, entityNames: [] }, prev.entities);
+            const entityIds = ids.length ? ids : scene ? [scene.id] : [];
+            const sceneCard = entityIds
+                .map((eid) => prev.entities.find((entity) => entity.id === eid))
+                .find((entity) => entity?.kind === "scene");
+            let cutKind: StudioShot["cutKind"];
+            let sceneIndex = 1;
+            if (index === 0) {
+                cutKind = "cut";
+            } else {
+                // 段界自动判定：换场（换了场景卡）必硬切；同场则看编译稿 summary 前缀——续接段带 video continuation，硬切段不带
+                cutKind = sceneCard && prevSceneId && sceneCard.id !== prevSceneId ? "cut" : compiledCutKind(text);
+            }
+            if (sceneCard) {
+                if (!sceneOrder.has(sceneCard.id)) sceneOrder.set(sceneCard.id, sceneOrder.size + 1);
+                sceneIndex = sceneOrder.get(sceneCard.id) || 1;
+                prevSceneId = sceneCard.id;
+            } else {
+                sceneIndex = prevSceneId ? sceneOrder.get(prevSceneId) || 1 : 1;
+            }
+            return {
+                id: nanoid(),
+                no: `S${String(index + 1).padStart(2, "0")}`,
+                duration: SEGMENT_OUTPUT_SECONDS,
+                text,
+                entityIds,
+                entityNames: entityIds.map((eid) => prev.entities.find((entity) => entity.id === eid)?.name || "").filter(Boolean),
+                sceneIndex,
+                cutKind,
+                status: "written",
+            };
+        });
+        persist({ ...prev, shots });
+        setTab("output");
+        window.alert(`已导入 ${shots.length} 段到「送画布 · 生视频」：选中任意段即可「送画布」或「直出视频（本段）」。`);
+    }, [persist]);
 
     // 本地现成图片上传：直接当资产图，不重新生成
     const handleUploadCover = useCallback((entity: StudioEntity) => {
@@ -360,6 +580,38 @@ export default function StudioPage() {
         void audio.play().catch(() => window.alert("这个音频浏览器播不了，换 mp3/wav 试试。"));
     }, []);
 
+    // 配音：按角色卡上的音色提示词生成台词语音，生成后直接绑到角色卡并试听
+    const handleGenerateVoice = useCallback((entity: StudioEntity) => {
+        const voice = entity.fields.find((field) => String(field.label || "").trim() === "音色")?.value?.trim() || "";
+        setVoiceDraft({ entity, line: "", instruction: voice, error: "", busy: false });
+    }, []);
+
+    const submitVoiceDraft = useCallback(async () => {
+        if (!voiceDraft || voiceDraft.busy) return;
+        const text = voiceDraft.line.trim();
+        if (!text) {
+            setVoiceDraft({ ...voiceDraft, error: "台词不能为空。" });
+            return;
+        }
+        setVoiceDraft({ ...voiceDraft, busy: true, error: "" });
+        try {
+            const blob = await requestMossTtsAudio(text, voiceDraft.instruction.trim() || "自然清晰的中文人声", config.audioFormat);
+            const name = `${voiceDraft.entity.name}_配音`;
+            const uploaded = await uploadMediaFile(blob, "audio");
+            patchEntity(voiceDraft.entity.id, { voiceKey: uploaded.storageKey, voiceName: name });
+            const url = await resolveMediaUrl(uploaded.storageKey);
+            setVoiceDraft(null);
+            if (url) {
+                if (audioRef.current) audioRef.current.pause();
+                const audio = new Audio(url);
+                audioRef.current = audio;
+                void audio.play().catch(() => window.alert("配音已生成并绑定到角色卡，但浏览器暂时播不了，可点卡片试听。"));
+            }
+        } catch (error) {
+            setVoiceDraft((prev) => prev ? { ...prev, busy: false, error: error instanceof Error ? error.message : "配音生成失败" } : null);
+        }
+    }, [voiceDraft, config.audioFormat, patchEntity]);
+
     // 送画布：本段正文 + 本段参考图 → 右侧铺一组节点，视频节点可直接改参数跑
     const handleSendToCanvas = useCallback(
         async (shot: StudioShot) => {
@@ -368,7 +620,7 @@ export default function StudioPage() {
             const list = studioRef.current.shots;
             const at = list.findIndex((item) => item.id === shot.id);
             const prev = at > 0 ? list[at - 1] : null;
-            const cut = boardCutKind(shot.board);
+            const cut = boardCutKind(shot.board) ?? shot.cutKind ?? null;
             const result = await sendShotToCanvas({
                 nodes: current.nodes,
                 connections: current.connections,
@@ -377,7 +629,7 @@ export default function StudioPage() {
                 text: shot.text,
                 videoModel: config.videoModel,
                 // 段长就是 10.125 秒：送出去的节点必须同长，否则末帧对不上、latent 接上去也是跳的
-                seconds: String(SEGMENT_SECONDS),
+                seconds: String(SEGMENT_OUTPUT_SECONDS),
                 // 段界以分镜表那行为准（续接／换场硬切／同场硬切）；表里没写才按场次判
                 prevShot: prev
                     ? { no: prev.no, sceneIndex: prev.sceneIndex, continues: cut ? cut === "continue" : undefined }
@@ -394,47 +646,20 @@ export default function StudioPage() {
         [config.videoModel, id, updateProject],
     );
 
+    /** 提取设定：走新 SKILL 的「3 资产提取」步骤，把资产清单写入设定卡 */
     const handleExtract = useCallback(async () => {
         const script = studioRef.current.script;
         if (!script.trim() || extracting) return;
         setExtracting(true);
-        setExtractNote("");
-        setExtractStream("");
+        setExtractNote('');
+        setExtractStream('');
         try {
-            const result = await extractByModel(config, script, { skill, onDelta: (text) => setExtractStream(text.slice(-400)) });
-            const prev = studioRef.current;
-            // 同名同类覆盖内容（旧卡重提后才会带上新字段），不新建重复卡
-            const merged = mergeExtracted(prev.entities, result.entities);
-            persist({
-                ...prev,
-                style: result.style,
-                scenes: splitScenes(script, skill),
-                entities: merged.entities,
-            });
-            setExtractNote(
-                result.engine === "model"
-                    ? (() => {
-                          const total = merged.entities.length;
-                          const over =
-                              total > skill.maxEntities
-                                  ? ` · 已超建卡上限 ${skill.maxEntities}（现 ${total} 张）：司机／侍者／管家／前台这类一次性的先删，戴在身上的礼帽领带扳指也属于人物卡「配饰」，不单建道具卡`
-                                  : "";
-                          const change = merged.updated ? `（新建 ${merged.added}、更新 ${merged.updated}）` : "";
-                          // 资产卡闸门（A15）报出来的缺栏／混人物／形容词，当场给，不等出图才被拦
-                          const warn = result.warnings?.length
-                              ? `\n闸门：${result.warnings.slice(0, 4).join("；")}${result.warnings.length > 4 ? ` 等 ${result.warnings.length} 项` : ""}`
-                              : "";
-                          return `已用文本模型提取 ${merged.added + merged.updated} 个实体${change} · 方案：${skill.name}${over}${warn}`;
-                      })()
-                    : (() => {
-                          const added = { character: 0, scene: 0, prop: 0 };
-                          for (const item of merged.entities.slice(prev.entities.length)) added[item.kind] += 1;
-                          const total = merged.added + merged.updated;
-                          const reason = result.modelError ? `文本模型没走通：${result.modelError}` : "文本模型不可用";
-                          const body = total ? `规则提取：人物 ${added.character}、场景 ${added.scene}、道具 ${added.prop}（靠关键词和人物动作反推，漏掉的角色请手动「+ 人物」补）` : "规则提取没认出实体，请手动「+ 人物」新建，或修好文本模型后重新提取";
-                          return `${reason}；已降级 ${body}`;
-                      })(),
-            );
+            const manifest = await loadDirectorManifest();
+            const step = manifest.steps.find((item) => item.mode === "assets");
+            if (!step) throw new Error("清单里没有资产提取步骤");
+            const preset = manifest.presets.find((item) => item.id === "general") || manifest.presets[0];
+            const text = await runDirectorStep(config, manifest, step, preset, script, (delta) => setExtractStream(delta.slice(-400)));
+            setExtractNote(handleApplyDirectorAssets(text));
             setTab("entities");
         } catch (error) {
             setExtractNote(error instanceof Error ? error.message : "提取失败");
@@ -442,85 +667,7 @@ export default function StudioPage() {
             setExtracting(false);
             setExtractStream("");
         }
-    }, [config, extracting, persist, skill]);
-
-    /** 按已出的分镜表／提示词反推设定卡：不回剧本页，直接认人、认场景、认道具，并把段上的卡片号绑回去 */
-    const handleExtractFromShots = useCallback(async () => {
-        const source = shotsDigest(studioRef.current.shots);
-        if (!source.trim() || extracting) return;
-        setExtracting(true);
-        setExtractNote("");
-        setExtractStream("");
-        try {
-            const result = await extractByModel(config, source, {
-                skill,
-                sourceLabel: "分镜表与提示词",
-                onDelta: (text) => setExtractStream(text.slice(-400)),
-            });
-            const prev = studioRef.current;
-            const merged = mergeExtracted(prev.entities, result.entities);
-            // 段上原来没有卡号（先出词后建卡会这样）：照提示词的 <Subject N> 行序把卡片绑回去，
-            // 不绑的话送画布时每一段都会被当成"没参考图"
-            const shots = prev.shots.map((shot) => {
-                if (!(shot.text || "").trim()) return shot;
-                const aliveIds = merged.entities.map((entity) => entity.id);
-                const existing = (shot.entityIds || []).filter((id) => aliveIds.includes(id));
-                const hasScene = existing.some((id) => merged.entities.find((entity) => entity.id === id)?.kind === "scene");
-                // 已经绑全（有场景卡且 id 都有效）的不动
-                if (existing.length === (shot.entityIds || []).length && hasScene) return shot;
-                let ids = existing.length ? [...existing] : matchSubjects(shot.text, merged.entities).filter(Boolean);
-                // 场景卡永远第 1 位（<Picture 1> = LOCATION）；反推后场景卡重建过，旧段上的 id 会失效，这里用名字兜底找回
-                const scene = resolveSceneEntity(shot, merged.entities);
-                if (scene) ids = [scene.id, ...ids.filter((id) => id !== scene.id)];
-                if (!ids.length) return shot;
-                const names = ids
-                    .map((id) => merged.entities.find((entity) => entity.id === id)?.name || "")
-                    .filter(Boolean);
-                return { ...shot, entityIds: ids, entityNames: names };
-            });
-            persist({ ...prev, entities: merged.entities, shots });
-            const total = merged.entities.length;
-            const over =
-                total > skill.maxEntities
-                    ? ` · 已超建卡上限 ${skill.maxEntities}（现 ${total} 张）：一次性的过场角色先删，戴在身上的配饰不单建道具卡`
-                    : "";
-            const change = merged.updated ? `（新建 ${merged.added}、更新 ${merged.updated}）` : "";
-            const warn = result.warnings?.length
-                ? `\n闸门：${result.warnings.slice(0, 4).join("；")}${result.warnings.length > 4 ? ` 等 ${result.warnings.length} 项` : ""}`
-                : "";
-            const bound = shots.filter((shot, i) => (shot.entityIds || []).length && !(prev.shots[i]?.entityIds || []).length).length;
-            setExtractNote(
-                result.engine === "model"
-                    ? `已按分镜表与提示词反推 ${merged.added + merged.updated} 张设定卡${change} · 方案：${skill.name}${bound ? ` · 已给 ${bound} 段绑回参考卡` : ""}${over}${warn}`
-                    : `规则提取（模型没走通${result.modelError ? `：${result.modelError}` : ""}）· 新建 ${merged.added}、更新 ${merged.updated}；漏掉的角色请手动「+ 人物」补`,
-            );
-            setTab("entities");
-        } catch (error) {
-            setExtractNote(error instanceof Error ? error.message : "反推失败");
-        } finally {
-            setExtracting(false);
-            setExtractStream("");
-        }
-    }, [config, extracting, persist, skill]);
-
-    const handleAutopilotDone = useCallback(
-        (result: AutopilotResult) => {
-            const prev = studioRef.current;
-            const merged = mergeAutopilot(
-                { script: prev.script, entities: prev.entities, shots: prev.shots },
-                result,
-                { keepEntities: result.keepEntities },
-            );
-            persist({ ...prev, ...merged });
-            setShowAutopilot(false);
-            const written = result.shots.filter((item) => item.text).length;
-            setTab(written ? "shots" : "script");
-            setExtractNote(
-                `原创试跑完成：剧本 ${result.script.length} 字 · ${result.scenes.length} 场 · 设定卡 ${merged.entities.length} 张 · ${result.shots.length} 段，已出词 ${written} 段`,
-            );
-        },
-        [persist],
-    );
+    }, [config, extracting, handleApplyDirectorAssets]);
 
     const handleCreate = useCallback(
         (kind: StudioEntityKind) => {
@@ -586,6 +733,53 @@ export default function StudioPage() {
         fontSize: 12,
         cursor: "pointer",
     } as const;
+
+    const directorPane = (steps: string[], opts?: { showPresets?: boolean; height?: number | string; onImportSegments?: () => void; singleBox?: boolean; hideInput?: boolean; roster?: string }) => (
+        <StudioDirectorFlow
+            config={config}
+            theme={theme}
+            script={studio.script}
+            flowState={studio.directorFlow}
+            onFlowState={patchDirectorFlow}
+            steps={steps}
+            showPresets={opts?.showPresets}
+            height={opts?.height}
+            singleBox={opts?.singleBox}
+            hideInput={opts?.hideInput}
+            roster={opts?.roster}
+            onImportSegments={opts?.onImportSegments}
+            onApplyScript={(text) => {
+                const prev = studioRef.current;
+                const directorFlow = prev.directorFlow && prev.directorFlow.input !== undefined ? { ...prev.directorFlow, input: undefined } : prev.directorFlow;
+                persist({ ...prev, script: text, scenes: splitScenes(text, skill), directorFlow });
+            }}
+            onApplyAssets={handleApplyDirectorAssets}
+            onGenerateAssets={handleGenerateDirectorAssets}
+        />
+    );
+
+    const storyboard = (stage: "shots" | "output", hideLegacyShotsTools = false) => (
+        <StudioStoryboard
+            stage={stage}
+            hideLegacyShotsTools={hideLegacyShotsTools}
+            shots={studio.shots}
+            scenes={studio.scenes}
+            entities={studio.entities}
+            script={studio.script}
+            style={studio.style}
+            config={config}
+            theme={theme}
+            onChange={(shots) => persist({ ...studioRef.current, shots })}
+            onOpenEntities={() => setTab("entities")}
+            onSendToCanvas={handleSendToCanvas}
+            videoModel={studio.videoModel}
+            videoOverrides={studio.videoOverrides}
+            videoParams={studio.videoParams}
+            onVideoModelChange={(value) => persist({ ...studioRef.current, videoModel: value })}
+            onVideoOverridesChange={(patch) => persist({ ...studioRef.current, videoOverrides: { ...(studioRef.current.videoOverrides || {}), ...patch } })}
+            onVideoParamsChange={(patch) => persist({ ...studioRef.current, videoParams: { ...(studioRef.current.videoParams || {}), ...patch } })}
+        />
+    );
 
     return (
         <div style={{ height: "100%", overflow: "hidden", display: "flex", flexDirection: "column", background: theme.canvas.background, color: theme.node.text }}>
@@ -653,7 +847,7 @@ export default function StudioPage() {
                         try {
                             const uploaded = await uploadImage(file);
                             if (!uploaded.storageKey) throw new Error("图片没存下来");
-                            patchEntity(target.id, { coverImage: uploaded.storageKey, status: "done", error: undefined });
+                            patchEntity(target.id, { coverImage: uploaded.storageKey, status: "done", sheetVer: ENTITY_SHEET_VERSION, error: undefined });
                         } catch (error) {
                             window.alert(error instanceof Error ? error.message : "图片上传失败");
                         }
@@ -693,7 +887,7 @@ export default function StudioPage() {
                                 </div>
                             ))
                         ) : (
-                            <div style={{ fontSize: 12, color: theme.node.faint, lineHeight: 1.6 }}>还没有场次。导入或粘贴剧本后点「保存并切分场次」。</div>
+                            <div style={{ fontSize: 12, color: theme.node.faint, lineHeight: 1.6 }}>还没有场次。导入或粘贴剧本后自动切分。</div>
                         )}
                     </aside>
 
@@ -713,65 +907,6 @@ export default function StudioPage() {
                             <button type="button" onClick={() => fileInputRef.current?.click()} style={{ height: 32, padding: "0 14px", borderRadius: 8, border, background: "transparent", color: theme.node.text, fontSize: 13, cursor: "pointer" }}>
                                 导入剧本文件
                             </button>
-                            <div style={{ display: "flex", alignItems: "center", gap: 6, height: 32, padding: "0 8px", borderRadius: 8, border, background: theme.node.fill }}>
-                                <span style={{ fontSize: 11, color: theme.node.faint, whiteSpace: "nowrap" }}>解析方案</span>
-                                <select
-                                    value={skill.id}
-                                    onChange={(event) => persist({ ...studioRef.current, skillId: event.target.value })}
-                                    title={skill.description}
-                                    style={{ height: 24, border: "none", background: "transparent", color: theme.node.text, fontSize: 12, outline: "none", cursor: "pointer", maxWidth: 190 }}
-                                >
-                                    {skills.map((item) => (
-                                        <option key={item.id} value={item.id} style={{ background: theme.node.panel, color: theme.node.text }}>
-                                            {item.name}
-                                            {item.builtin ? "" : "（自定义）"}
-                                        </option>
-                                    ))}
-                                </select>
-                                <button
-                                    type="button"
-                                    onClick={() => setEditingSkill(skill)}
-                                    title="编辑当前方案（内置方案保存后另存为自定义）"
-                                    style={{ border: "none", background: "transparent", color: theme.node.muted, fontSize: 12, cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}
-                                >
-                                    编辑
-                                </button>
-                                {skill.builtin ? null : (
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDeleteSkill(skill)}
-                                        title="删除这个自定义方案（剧本与设定卡不受影响）"
-                                        style={{ border: "none", background: "transparent", color: "#f87171", fontSize: 12, cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}
-                                    >
-                                        删除
-                                    </button>
-                                )}
-                            </div>
-                            <div style={{ display: "flex", alignItems: "center", gap: 6, height: 32, padding: "0 8px", borderRadius: 8, border, background: theme.node.fill }}>
-                                <span style={{ fontSize: 11, color: theme.node.faint, whiteSpace: "nowrap" }}>出图工作流</span>
-                                <select
-                                    value={imageModels.includes(activeImageModel) ? activeImageModel : ""}
-                                    onChange={(event) => persist({ ...studioRef.current, imageModel: event.target.value || undefined })}
-                                    title="本项目出图用哪个工作流；「跟配置走」= 用配置页的默认生图模型"
-                                    style={{ height: 24, border: "none", background: "transparent", color: theme.node.text, fontSize: 12, outline: "none", cursor: "pointer", maxWidth: 230 }}
-                                >
-                                    <option value="" style={{ background: theme.node.panel, color: theme.node.text }}>
-                                        跟配置走（{modelOptionLabel(config, activeImageModel) || "未设置"}）
-                                    </option>
-                                    {imageModels.map((value) => (
-                                        <option key={value} value={value} style={{ background: theme.node.panel, color: theme.node.text }}>
-                                            {modelOptionLabel(config, value)}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => persist({ ...studioRef.current, scenes: splitScenes(studioRef.current.script, skill) })}
-                                style={{ height: 32, padding: "0 14px", borderRadius: 8, border, background: "transparent", color: theme.node.text, fontSize: 13, cursor: "pointer" }}
-                            >
-                                保存并切分场次
-                            </button>
                             <button
                                 type="button"
                                 onClick={handleExtract}
@@ -780,37 +915,15 @@ export default function StudioPage() {
                             >
                                 {extracting ? "提取中…" : "提取设定（人物/场景/道具）"}
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => setShowAutopilot((prev) => !prev)}
-                                style={{
-                                    height: 32,
-                                    padding: "0 14px",
-                                    borderRadius: 8,
-                                    border,
-                                    background: showAutopilot ? theme.node.fill : "transparent",
-                                    color: theme.node.text,
-                                    fontSize: 13,
-                                    cursor: "pointer",
-                                }}
-                            >
-                                原创试跑
-                            </button>
                             <span style={{ fontSize: 11, color: theme.node.faint, marginLeft: "auto" }}>{studio.script.length} 字 · 自动保存</span>
                         </div>
 
+                        <div style={{ flex: "none", borderBottom: border, overflow: "hidden" }}>
+                            {directorPane(["script", "review", "direct"], { showPresets: true, singleBox: true, height: "auto" })}
+                        </div>
                         <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", padding: 16, gap: 10 }}>
-                            {showAutopilot ? (
-                                <StudioAutopilot
-                                    config={config}
-                                    skill={skill}
-                                    style={studio.style}
-                                    theme={theme}
-                                    onDone={handleAutopilotDone}
-                                    onClose={() => setShowAutopilot(false)}
-                                />
-                            ) : null}
                             <textarea
+                                id="studio-script-input"
                                 value={studio.script}
                                 onChange={(event) => handleScriptChange(event.target.value)}
                                 placeholder="把剧本粘贴到这里，或点上方「导入剧本文件」（TXT / MD / Fountain / docx / fdx）。支持场次标题、角色台词、动作描述。"
@@ -823,38 +936,11 @@ export default function StudioPage() {
                 </div>
             ) : null}
 
-            {tab === "write" ? (
-                <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 16px", borderBottom: border, flex: "none", fontSize: 12, color: theme.node.faint }}>
-                        <span>当前正稿 {studio.script.length} 字 · {studio.scenes.length} 场</span>
-                        <button type="button" onClick={() => setTab("script")} style={{ ...buttonBase, height: 26, padding: "0 10px", fontSize: 12 }}>
-                            查看剧本正文 →
-                        </button>
-                        <span>本页只动已有稿，不显示正文</span>
-                    </div>
-                    <StudioWriter
-                        cacheKey={id}
-                        script={studio.script}
-                        scenes={studio.scenes}
-                        style={studio.style}
-                        director={studio.director}
-                        skill={skill}
-                        config={config}
-                        theme={theme}
-                        onChangeDirector={(director, directorLook) => {
-                            persist({ ...studioRef.current, director, directorLook });
-                        }}
-                        onApply={(nextScript) => {
-                            const next = { ...studioRef.current, script: nextScript, scenes: splitScenes(nextScript, skill) };
-                            persist(next);
-                            setExtractNote(`编剧层已写回：${nextScript.length} 字，${next.scenes.length} 个场次（设定卡需按新稿重新提取）`);
-                        }}
-                    />
-                </div>
-            ) : null}
-
             {tab === "entities" ? (
                 <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
+                    <div style={{ height: 260, flex: "none", borderBottom: border, overflow: "hidden" }}>
+                        {directorPane(["assets", "generate"], { height: "auto", hideInput: true })}
+                    </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 16px", borderBottom: border, flex: "none" }}>
                         <button
                             type="button"
@@ -903,19 +989,6 @@ export default function StudioPage() {
                             >
                                 参数
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => void handleExtractFromShots()}
-                                disabled={extracting || !shotsDigest(studio.shots).trim()}
-                                title={
-                                    shotsDigest(studio.shots).trim()
-                                        ? "按已出的分镜表与提示词反推人物／场景／道具卡，并把每段的参考卡绑回去；不用回「剧本·改编」"
-                                        : "还没有分镜表或提示词：先去「排镜·出词」出好，或回「剧本·改编」用「提取设定」"
-                                }
-                                style={{ ...buttonBase, borderColor: "#34d399", color: "#34d399", opacity: extracting || !shotsDigest(studio.shots).trim() ? 0.5 : 1 }}
-                            >
-                                {extracting ? "反推中…" : "按分镜提示词反推设定卡"}
-                            </button>
                             {studio.entities.length ? (
                                 <button
                                     type="button"
@@ -941,54 +1014,87 @@ export default function StudioPage() {
                         {visibleEntities.length ? (
                             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 14 }}>
                                 {visibleEntities.map((entity) => (
-                                    <StudioEntityCard key={entity.id} entity={entity} theme={theme} onGenerate={handleGenerate} onEdit={setEditing} onDelete={handleDelete} onUploadCover={handleUploadCover} onPreview={(url, name) => setPreview({ url, name })} onSetVoice={handleSetVoice} onUploadVoice={handleUploadVoice} onPlayVoice={handlePlayVoice} />
+                                    <StudioEntityCard key={entity.id} entity={entity} theme={theme} onGenerate={handleGenerate} onCancel={handleCancelGenerate} onEdit={setEditing} onDelete={handleDelete} onUploadCover={handleUploadCover} onPreview={(url, name) => setPreview({ url, name })} onSetVoice={handleSetVoice} onUploadVoice={handleUploadVoice} onGenerateVoice={handleGenerateVoice} onPlayVoice={handlePlayVoice} />
                                 ))}
                             </div>
                         ) : (
                             <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, color: theme.node.faint, fontSize: 13 }}>
                                 <span>还没有设定卡</span>
-                                <span style={{ fontSize: 12 }}>已出好分镜／提示词就点「按分镜提示词反推设定卡」；剧本在「剧本·改编」里的可点「提取设定」；也可在这里手动新建</span>
-                                <button
-                                    type="button"
-                                    onClick={() => void handleExtractFromShots()}
-                                    disabled={extracting || !shotsDigest(studio.shots).trim()}
-                                    style={{ ...buttonBase, borderColor: "#34d399", color: "#34d399", opacity: extracting || !shotsDigest(studio.shots).trim() ? 0.5 : 1 }}
-                                >
-                                    {extracting ? "反推中…" : "按分镜提示词反推设定卡"}
-                                </button>
-                                {!shotsDigest(studio.shots).trim() ? (
-                                    <span style={{ fontSize: 11 }}>（还没有分镜表或提示词：先回「排镜·出词」出好再来）</span>
-                                ) : null}
+                                <span style={{ fontSize: 12 }}>点上方「3 资产提取」按 SKILL 模板生成设定卡清单，再点「4 资产生成」逐张出图；也可在这里手动新建</span>
                             </div>
                         )}
                     </div>
                 </div>
             ) : null}
 
-            {(tab === "plan" || tab === "shots" || tab === "gate" || tab === "output") ? (
-                <StudioStoryboard
-                    stage={tab}
-                    shots={studio.shots}
-                    scenes={studio.scenes}
-                    entities={studio.entities}
-                    script={studio.script}
-                    style={studio.style}
-                    config={config}
-                    theme={theme}
-                    onChange={(shots) => persist({ ...studioRef.current, shots })}
-                    onOpenEntities={() => setTab("entities")}
-                    onSendToCanvas={handleSendToCanvas}
-                    videoModel={studio.videoModel}
-                    videoOverrides={studio.videoOverrides}
-                    videoParams={studio.videoParams}
-                    onVideoModelChange={(value) => persist({ ...studioRef.current, videoModel: value })}
-                    onVideoOverridesChange={(patch) => persist({ ...studioRef.current, videoOverrides: { ...(studioRef.current.videoOverrides || {}), ...patch } })}
-                    onVideoParamsChange={(patch) => persist({ ...studioRef.current, videoParams: { ...(studioRef.current.videoParams || {}), ...patch } })}
-                />
+            {tab === "shots" ? (
+                <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
+                    <div style={{ height: 260, flex: "none", borderBottom: border, overflow: "hidden" }}>
+                        {directorPane(["compile"], { showPresets: true, height: "auto", hideInput: true, roster: assetRosterText(studio.entities), onImportSegments: handleImportCompiledSegments })}
+                    </div>
+                    <div style={{ flex: 1, minHeight: 0 }}>{storyboard("shots", true)}</div>
+                </div>
+            ) : null}
+
+            {tab === "gate" ? directorPane(["gate"]) : null}
+
+            {tab === "output" ? (
+                <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
+                    {studio.directorFlow?.outputs?.compile ? (
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 14px", borderBottom: border, flex: "none", fontSize: 12, color: theme.node.muted }}>
+                            <span>格式编译结果已就绪，导入分段后即可逐段送画布或直出视频</span>
+                            <button type="button" onClick={handleImportCompiledSegments} style={{ ...buttonBase, borderColor: "#34d399", color: "#34d399" }}>
+                                导入编译结果到段
+                            </button>
+                        </div>
+                    ) : null}
+                    <div style={{ flex: 1, minHeight: 0 }}>{storyboard("output", true)}</div>
+                </div>
             ) : null}
 
             <StudioEntityEditor entity={editing} theme={theme} style={studio.style} look={studio.directorLook} onClose={() => setEditing(null)} onGenerate={handleGenerate} onPatch={patchEntity} />
-            <StudioSkillEditor skill={editingSkill} theme={theme} onClose={() => setEditingSkill(null)} onSave={handleSaveSkill} />
+
+            {voiceDraft ? (
+                <div
+                    onClick={() => !voiceDraft.busy && setVoiceDraft(null)}
+                    style={{ position: "fixed", inset: 0, zIndex: 75, background: "rgba(0,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}
+                >
+                    <div
+                        onClick={(event) => event.stopPropagation()}
+                        style={{ width: 440, maxWidth: "100%", padding: 20, borderRadius: 12, border: `1px solid ${theme.node.stroke}`, background: theme.node.panel, color: theme.node.text, display: "flex", flexDirection: "column", gap: 12 }}
+                    >
+                        <div style={{ fontSize: 14, fontWeight: 600 }}>给「{voiceDraft.entity.name}」生成配音</div>
+                        <label style={{ fontSize: 12, color: theme.node.muted, display: "flex", flexDirection: "column", gap: 6 }}>
+                            台词（角色要念的内容）
+                            <textarea
+                                value={voiceDraft.line}
+                                onChange={(event) => setVoiceDraft({ ...voiceDraft, line: event.target.value, error: "" })}
+                                placeholder="例如：妈妈，我在这儿呢。"
+                                rows={3}
+                                style={{ width: "100%", resize: "vertical", padding: 10, borderRadius: 8, border: `1px solid ${theme.node.stroke}`, background: theme.node.fill, color: theme.node.text, fontSize: 13, outline: "none", fontFamily: "inherit" }}
+                            />
+                        </label>
+                        <label style={{ fontSize: 12, color: theme.node.muted, display: "flex", flexDirection: "column", gap: 6 }}>
+                            音色提示词（决定声音像谁，不是台词）
+                            <input
+                                type="text"
+                                value={voiceDraft.instruction}
+                                onChange={(event) => setVoiceDraft({ ...voiceDraft, instruction: event.target.value, error: "" })}
+                                placeholder="例如：3岁男童，童声，稚嫩清脆，音区高"
+                                style={{ width: "100%", height: 34, padding: "0 10px", borderRadius: 8, border: `1px solid ${theme.node.stroke}`, background: theme.node.fill, color: theme.node.text, fontSize: 13, outline: "none" }}
+                            />
+                        </label>
+                        {voiceDraft.error ? <div style={{ fontSize: 12, color: "#f87171" }}>{voiceDraft.error}</div> : null}
+                        <div style={{ fontSize: 11, color: theme.node.faint, lineHeight: 1.5 }}>
+                            音色提示词已自动带入角色卡的 🎙 字段，可直接修改；留空则用「自然清晰的中文人声」。首次生成需加载本地模型约 20 秒。
+                        </div>
+                        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+                            <button type="button" disabled={voiceDraft.busy} onClick={() => setVoiceDraft(null)} style={{ height: 32, padding: "0 14px", borderRadius: 8, border: `1px solid ${theme.node.stroke}`, background: "transparent", color: theme.node.text, fontSize: 13, cursor: "pointer" }}>取消</button>
+                            <button type="button" disabled={voiceDraft.busy} onClick={submitVoiceDraft} style={{ height: 32, padding: "0 16px", borderRadius: 8, border: "none", background: theme.node.activeStroke, color: theme.node.panel, fontSize: 13, cursor: voiceDraft.busy ? "default" : "pointer" }}>{voiceDraft.busy ? "生成中…" : "生成配音"}</button>
+                        </div>
+                    </div>
+                </div>
+            ) : null}
 
             {preview ? (
                 <div

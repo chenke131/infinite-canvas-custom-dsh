@@ -44,6 +44,8 @@ type Props = {
     entity: StudioEntity;
     theme: CanvasTheme;
     onGenerate: (entity: StudioEntity) => void;
+    /** 取消这张卡正在进行的生成（中断请求并恢复按钮状态） */
+    onCancel?: (entity: StudioEntity) => void;
     onEdit: (entity: StudioEntity) => void;
     onDelete: (entity: StudioEntity) => void;
     /** 上传本地图片当这张卡的资产图（不重新生成） */
@@ -54,12 +56,15 @@ type Props = {
     onSetVoice?: (entity: StudioEntity, value: string) => void;
     /** 上传本地音频当配音 / 试听已绑的音频 */
     onUploadVoice?: (entity: StudioEntity) => void;
+    /** 按角色音色提示词生成配音并绑定 */
+    onGenerateVoice?: (entity: StudioEntity) => Promise<void> | void;
     onPlayVoice?: (entity: StudioEntity) => void;
 };
 
-export function StudioEntityCard({ entity, theme, onGenerate, onEdit, onDelete, onUploadCover, onPreview, onSetVoice, onUploadVoice, onPlayVoice }: Props) {
+export function StudioEntityCard({ entity, theme, onGenerate, onCancel, onEdit, onDelete, onUploadCover, onPreview, onSetVoice, onUploadVoice, onGenerateVoice, onPlayVoice }: Props) {
     const [hovered, setHovered] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [voiceGenerating, setVoiceGenerating] = useState(false);
     const { url: imageUrl, missing } = useStoredImage(entity.coverImage);
     const Icon = KIND_ICON[entity.kind];
     const accent = KIND_COLOR[entity.kind];
@@ -126,14 +131,17 @@ export function StudioEntityCard({ entity, theme, onGenerate, onEdit, onDelete, 
                             inset: 0,
                             background: "rgba(0,0,0,.38)",
                             display: "flex",
+                            flexDirection: "column",
                             alignItems: "center",
                             justifyContent: "center",
+                            gap: 4,
                             color: "#fff",
                             fontSize: 12,
                             letterSpacing: 1,
                         }}
                     >
-                        生成中…
+                        <span>生成中…</span>
+                        <span style={{ fontSize: 10, opacity: 0.75, letterSpacing: 0 }}>长时间没出图？点下方「取消生成」</span>
                     </div>
                 ) : null}
                 {entity.status === "failed" ? (
@@ -197,6 +205,36 @@ export function StudioEntityCard({ entity, theme, onGenerate, onEdit, onDelete, 
                                 }}
                             >
                                 🎙
+                            </button>
+                        ) : null}
+                        {entity.kind === "character" && onGenerateVoice ? (
+                            <button
+                                type="button"
+                                disabled={voiceGenerating}
+                                onClick={() => {
+                                    void (async () => {
+                                        setVoiceGenerating(true);
+                                        try {
+                                            await onGenerateVoice(entity);
+                                        } finally {
+                                            setVoiceGenerating(false);
+                                        }
+                                    })();
+                                }}
+                                title={voice ? `按角色音色提示词生成配音：${voice}` : "按角色音色提示词生成配音（先用 🎙 填写音色）"}
+                                style={{
+                                    height: 20,
+                                    padding: "0 6px",
+                                    borderRadius: 5,
+                                    border: `1px solid ${accent}`,
+                                    background: "transparent",
+                                    color: accent,
+                                    fontSize: 10,
+                                    cursor: voiceGenerating ? "wait" : "pointer",
+                                    opacity: voiceGenerating ? 0.6 : 1,
+                                }}
+                            >
+                                {voiceGenerating ? "生成中…" : "✨ 配音"}
                             </button>
                         ) : null}
                         {entity.kind === "character" && onUploadVoice ? (
@@ -270,23 +308,43 @@ export function StudioEntityCard({ entity, theme, onGenerate, onEdit, onDelete, 
                     {entity.prompt || "还没有出图提示词"}
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
-                    <button
-                        type="button"
-                        onClick={() => onGenerate(entity)}
-                        disabled={generating}
-                        style={{
-                            flex: 1,
-                            height: 26,
-                            borderRadius: 6,
-                            border: "none",
-                            cursor: generating ? "default" : "pointer",
-                            background: generating ? theme.node.fill : accent,
-                            color: generating ? theme.node.muted : "#fff",
-                            fontSize: 12,
-                        }}
-                    >
-                        {entity.coverImage ? "重新生成" : "生成"}
-                    </button>
+                    {generating ? (
+                        <button
+                            type="button"
+                            onClick={() => onCancel?.(entity)}
+                            title="中止这张卡正在进行的生成，恢复成可以重新点生成的状态"
+                            style={{
+                                flex: 1,
+                                height: 26,
+                                borderRadius: 6,
+                                border: "1px solid #f87171",
+                                cursor: "pointer",
+                                background: "rgba(248,113,113,.14)",
+                                color: "#f87171",
+                                fontSize: 12,
+                                fontWeight: 500,
+                            }}
+                        >
+                            取消生成
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => onGenerate(entity)}
+                            style={{
+                                flex: 1,
+                                height: 26,
+                                borderRadius: 6,
+                                border: "none",
+                                cursor: "pointer",
+                                background: accent,
+                                color: "#fff",
+                                fontSize: 12,
+                            }}
+                        >
+                            {entity.coverImage ? "重新生成" : "生成"}
+                        </button>
+                    )}
                     {onUploadCover ? (
                         <button
                             type="button"

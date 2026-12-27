@@ -88,14 +88,9 @@ export async function sendShotToCanvas(input: {
     const ordered = orderedShotEntities(shot, entities);
     if (!ordered.length) throw new Error("这一段没绑到任何设定卡，先回设定页确认卡片，再重出一次词。");
 
-    // <Picture 1> 必须是场景。场景卡没绑上/没图时如果照常送，正文会把人物四视图当成 LOCATION，
-    // 视频就会乱跳、像快进；这里直接拦住，给能修的指引。
-    const sceneCard = ordered[0]?.kind === "scene" ? ordered[0] : ordered.find((entity) => entity.kind === "scene");
-    if (!sceneCard) throw new Error("这一段没绑到场景卡——先回设定页确认场景卡在，再重出/重绑本段。");
-    if (!sceneCard.coverImage) throw new Error(`场景卡「${sceneCard.name}」还没有图——空镜图是 <Picture 1>（LOCATION）的参考，缺了它会拿人物四视图顶位，视频会乱跳像快进；先去设定页给场景卡出图，再送画布。`);
-    if (ordered[0]?.kind !== "scene") {
-        ordered.unshift(...ordered.splice(ordered.indexOf(sceneCard), 1));
-    }
+    // 段里有场景卡才要求它有图；正文没给场景占号时（新模板场景图走首帧槽位）不硬塞场景图，免得图号错位
+    const sceneCard = ordered.find((entity) => entity.kind === "scene");
+    if (sceneCard && !sceneCard.coverImage) throw new Error(`场景卡「${sceneCard.name}」还没有图——空镜图是场景参考，缺了它会拿人物四视图顶位，视频会乱跳像快进；先去设定页给场景卡出图，再送画布。`);
 
     const keepSubject = ordered.map((entity) => Boolean(entity.coverImage));
     if (!keepSubject.some(Boolean)) throw new Error("这一段绑的卡都还没有图，先去设定页出图。");

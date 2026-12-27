@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cinematic Screenwriter (Interactive Co-Creator)"
+  short_description: "Interactive 3-stage screenwriter (Synopsis -> Dialogue -> Master Script) with anti-boredom & zero-fluff audit"
+  default_prompt: "Use $cinematic-screenwriter to co-create a script in 3 stages: Phase 0 plot pitch -> Stage 1 Synopsis -> Stage 2 Dialogue-Only Draft (with optional prop asset toggle) -> Stage 3 Master Production Script."

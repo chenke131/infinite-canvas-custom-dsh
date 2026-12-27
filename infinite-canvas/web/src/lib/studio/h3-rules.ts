@@ -52,6 +52,46 @@ export function timecode(seconds: number): string {
 }
 
 /**
+ * 对手戏叠话核查：同一 [Shot N] 内出现 ≥2 位说话人、或同一时间块 [X–Ys] 塞 ≥2 句 <d>，
+ * H3 会把两把参考音色的台词叠着生成（抢着说话）。
+ * 说话人归属：每句 <d> 取它之前最近一次出现的 (Sx)；未标 (Sx) 的角色沿用该镜上一句的说话人。
+ */
+export function dialogueShotIssues(text: string): string[] {
+    const issues: string[] = [];
+    const segments = text.split(/^={3,}\s*SEGMENT\s+\d+\s*={3,}\s*$/gim).map((s) => s.trim()).filter(Boolean);
+    segments.forEach((body, si) => {
+        const start = body.indexOf("detailed_description:");
+        if (start < 0) return;
+        const tail = body.indexOf("overall_soundscape:", start);
+        const detail = body.slice(start, tail > start ? tail : undefined);
+        const shots = [...detail.matchAll(/\[Shot\s+(\d+)\]/g)].map((m) => ({ no: Number(m[1]), at: m.index ?? 0 }));
+        if (!shots.length) return;
+        shots.forEach((shot, idx) => {
+            const block = detail.slice(shot.at, idx + 1 < shots.length ? shots[idx + 1].at : undefined);
+            let speaker = "";
+            let bracket = "";
+            const perBracket = new Map<string, number>();
+            const speakers = new Set<string>();
+            for (const m of block.matchAll(/\((S\d+)\)|<d>([\s\S]*?)<\/d>|\[\s*(\d+)\s*[–\-~]\s*(\d+)\s*s\s*\]/gi)) {
+                if (m[1]) speaker = m[1].toUpperCase();
+                else if (m[3] !== undefined) bracket = `${m[3]}–${m[4]}s`;
+                else if (m[2] !== undefined) {
+                    if (speaker) speakers.add(speaker);
+                    if (bracket) perBracket.set(bracket, (perBracket.get(bracket) || 0) + 1);
+                }
+            }
+            if (speakers.size >= 2) {
+                issues.push(`段${si + 1} [Shot ${shot.no}] 有 ${speakers.size} 位说话人（${[...speakers].join("、")}）挤在同一镜——须按发言轮次切镜，每镜只让一位说话人开口`);
+            }
+            for (const [label, count] of perBracket) {
+                if (count >= 2) issues.push(`段${si + 1} [Shot ${shot.no}] 时间块 [${label}] 塞了 ${count} 句台词——同一时间块至多 1 句，说完给反应/动作拍再接下一句`);
+            }
+        });
+    });
+    return issues;
+}
+
+/**
  * 规则清单自检：判据之间必须自洽，构建期就该发现，不等运行时。
  */
 export function validateRules(): string[] {

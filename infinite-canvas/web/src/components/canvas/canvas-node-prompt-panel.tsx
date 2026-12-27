@@ -11,6 +11,7 @@ import { onCanvasEvent } from "@/lib/canvas/canvas-event-bus";
 import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
 import { CanvasAudioSettingsPopover, type CanvasAudioSettingKey } from "./canvas-audio-settings-popover";
 import { CanvasVideoSettingsPopover } from "./canvas-video-settings-popover";
+import { CanvasContinuationQuickButton } from "./canvas-continuation-quick-button";
 import { CanvasTextSettingsPopover } from "./canvas-text-settings-popover";
 import { CanvasNodeType, type CanvasGenerationMode, type CanvasNodeData } from "@/types/canvas";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
@@ -116,7 +117,7 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
     const [h3ReferenceNote, setH3ReferenceNote] = useState("");
     const imageInputLimit = modelImageInputs(config, config.model || config.imageModel) ?? (workflowId === "video" ? 9 : undefined);
     const imageModeValue = String(config.imageMode || "").trim();
-    const textOnlyImageMode = isImage && (imageModeValue === "t2i" || (!imageModeValue && workflowId === "image-qwen21"));
+    const textOnlyImageMode = isImage && imageModeValue === "t2i";
     const usesImageReferences = textOnlyImageMode ? false : imageInputLimit === undefined ? !isH3T2V : imageInputLimit > 0;
     const optimizeStatus = node.metadata?.promptOptimizeStatus;
     const optimizeRunning = optimizeStatus === "running";
@@ -636,6 +637,7 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
                                 durationLocked={isCharacterSwap}
                                 sourceDurationSeconds={sourceVideoDurationSeconds}
                             />
+                            <CanvasContinuationQuickButton node={node} config={config} onConfigChange={onConfigChange} />
                         </>
                     ) : mode === "audio" ? (
                         <>
