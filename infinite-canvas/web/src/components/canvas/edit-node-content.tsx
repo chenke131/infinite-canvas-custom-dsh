@@ -1,13 +1,37 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Scissors } from "lucide-react";
 
 import type { CanvasNodeContext } from "@/types/canvas-plugin";
 import { editTotalDuration, formatEditTime, normalizeEditState } from "@/lib/canvas/edit-timeline";
 import { EditStudio } from "@/components/canvas/edit-studio";
 
+const OPEN_EDIT_STUDIO_EVENT = "infinite-canvas:open-edit-studio";
+// 画布顶栏「剪辑」按钮可能紧跟着新建节点就请求打开；节点组件挂载前先记下来，挂载后消费。
+const pendingOpenEditNodeIds = new Set<string>();
+
+/** 从画布任意位置（顶栏按钮等）请求打开某个「剪辑预览」节点的全屏剪辑器。 */
+export function requestOpenEditStudio(nodeId: string) {
+    pendingOpenEditNodeIds.add(nodeId);
+    window.dispatchEvent(new CustomEvent(OPEN_EDIT_STUDIO_EVENT, { detail: { nodeId } }));
+}
+
 export function EditNodeContent({ ctx }: { ctx: CanvasNodeContext }) {
     const [open, setOpen] = useState(false);
     const closeStudio = useCallback(() => setOpen(false), []);
+    const nodeId = ctx.node.id;
+
+    useEffect(() => {
+        if (pendingOpenEditNodeIds.delete(nodeId)) setOpen(true);
+        const handleOpen = (event: Event) => {
+            const detail = (event as CustomEvent<{ nodeId?: string }>).detail;
+            if (detail?.nodeId !== nodeId) return;
+            pendingOpenEditNodeIds.delete(nodeId);
+            setOpen(true);
+        };
+        window.addEventListener(OPEN_EDIT_STUDIO_EVENT, handleOpen);
+        return () => window.removeEventListener(OPEN_EDIT_STUDIO_EVENT, handleOpen);
+    }, [nodeId]);
+
     const state = normalizeEditState(ctx.node.metadata?.edit);
     const total = editTotalDuration(state);
     const exported = state.lastExport;

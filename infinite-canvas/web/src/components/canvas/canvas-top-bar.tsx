@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Bot, Compass, Download, Home, Images, Menu, PanelLeftClose, PanelLeftOpen, Plus, Redo2, Trash2, Undo2, Upload } from "lucide-react";
+import { BookOpen, Bot, Compass, Download, Home, Images, Menu, PanelLeftClose, PanelLeftOpen, Plus, Redo2, Scissors, Trash2, Undo2, Upload } from "lucide-react";
 import { Button, Dropdown, Modal, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
@@ -35,6 +35,7 @@ export function CanvasTopBar({
     onToggleAgent,
     onOpenGuide,
     onOpenStudio,
+    onOpenEditor,
 }: {
     title: string;
     titleDraft: string;
@@ -59,6 +60,7 @@ export function CanvasTopBar({
     onToggleAgent: () => void;
     onOpenGuide: () => void;
     onOpenStudio?: () => void;
+    onOpenEditor?: () => void;
 }) {
     const colorTheme = useThemeStore((state) => state.theme);
     const { t } = useTranslation();
@@ -141,6 +143,19 @@ export function CanvasTopBar({
                             </button>
                         )}
                     </div>
+                    {onOpenEditor ? (
+                        <button
+                            type="button"
+                            data-testid="topbar-open-editor"
+                            onClick={onOpenEditor}
+                            className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition hover:bg-orange-500/15"
+                            style={{ color: "#fb923c", border: "1px solid rgba(251, 146, 60, 0.45)", background: "rgba(251, 146, 60, 0.10)" }}
+                            title="打开剪辑器：排时间线、剪视频、一键导出 MP4 成片"
+                        >
+                            <Scissors className="size-3.5" />
+                            <span>剪辑</span>
+                        </button>
+                    ) : null}
                     {onOpenStudio ? (
                         <button
                             type="button"

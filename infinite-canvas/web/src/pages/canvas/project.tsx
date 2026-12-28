@@ -96,6 +96,8 @@ import { getNodeDefinition, isBuiltinNodeType as isBuiltinType, isRegisteredNode
 import { draftLongSideSize, inferVideoRatio, normalizePixelSize, parsePixelSize } from "@/lib/media-size";
 import { videoModelForWorkflow, videoModelModePatch } from "@/lib/canvas/video-model-mode";
 import { registerBuiltinNodes } from "@/components/canvas/nodes/builtin-nodes";
+import { requestOpenEditStudio } from "@/components/canvas/edit-node-content";
+import { EDIT_NODE_TYPE } from "@/lib/canvas/edit-timeline";
 import { CanvasPluginManagerModal } from "@/components/canvas/canvas-plugin-manager-modal";
 import { CanvasRefreshShell } from "@/components/canvas/canvas-refresh-shell";
 import { CanvasTopBar } from "@/components/canvas/canvas-top-bar";
@@ -1290,6 +1292,23 @@ function InfiniteCanvasPage() {
         },
         [effectiveConfig.canvasImageCount, effectiveConfig.count, effectiveConfig.imageModel, effectiveConfig.model, effectiveConfig.size, getCanvasCenter],
     );
+
+    const openEditorFromTopBar = useCallback(() => {
+        const existing = [...nodesRef.current].reverse().find((node) => node.type === EDIT_NODE_TYPE);
+        if (existing) {
+            setSelectedNodeIds(new Set([existing.id]));
+            setSelectedConnectionId(null);
+            setDialogNodeId(null);
+            requestOpenEditStudio(existing.id);
+            return;
+        }
+        const newNode = createCanvasNode(EDIT_NODE_TYPE, getCanvasCenter());
+        setNodes((prev) => [...prev, newNode]);
+        setSelectedNodeIds(new Set([newNode.id]));
+        setSelectedConnectionId(null);
+        setDialogNodeId(null);
+        requestOpenEditStudio(newNode.id);
+    }, [getCanvasCenter]);
 
     const createH3VideoFromImage = useCallback(
         (imageNode: CanvasNodeData, mode: "first" | "last" | "reference") => {
@@ -4828,6 +4847,7 @@ function InfiniteCanvasPage() {
                     onToggleAgent={toggleAgentPanel}
                     onOpenGuide={() => setOnboardingOpen(true)}
                     onOpenStudio={currentProject ? () => navigate(`/studio/${currentProject.id}`) : undefined}
+                    onOpenEditor={currentProject ? openEditorFromTopBar : undefined}
                 />
 
                 <CanvasGenerationTimer startedAt={generationStartedAt} />
