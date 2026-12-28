@@ -31,4 +31,12 @@ describe("图片节点预设", () => {
             expect(byId[id].count).toBeUndefined();
         }
     });
+
+    it("画面推演必须以当前画面为参考，且提示词强制要求可见变化、禁止复刻参考图", () => {
+        for (const id of ["infer-3s", "infer-5s"]) {
+            expect(byId[id].needsReference).toBe(true);
+            expect(byId[id].prompt).toContain("明显可见");
+            expect(byId[id].prompt).toContain("不要复刻");
+        }
+    });
 });
