@@ -9,6 +9,7 @@ import { channelModelOf, defaultConfig, modelImageInputs, modelOptionName, resol
 import { useCanvasTheme } from "@/lib/canvas/use-canvas-theme";
 import { onCanvasEvent } from "@/lib/canvas/canvas-event-bus";
 import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
+import { CanvasImagePresetsPopover } from "./canvas-image-presets-popover";
 import { CanvasAudioSettingsPopover, type CanvasAudioSettingKey } from "./canvas-audio-settings-popover";
 import { CanvasVideoSettingsPopover } from "./canvas-video-settings-popover";
 import { CanvasContinuationQuickButton } from "./canvas-continuation-quick-button";
@@ -608,6 +609,13 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
                                 <WorkflowModelPicker config={config} value={config.model} onChange={(model) => onConfigChange(node.id, { model })} capability="image" onMissingConfig={() => openConfigDialog(true)} className="max-w-[190px]" />
                                 <BaseModelPicker config={config} value={config.model} onChange={(model) => onConfigChange(node.id, { model })} className="max-w-[140px]" />
                             </div>
+                            <CanvasImagePresetsPopover
+                                prompt={draft}
+                                onApply={(patch) => {
+                                    updatePrompt(patch.prompt);
+                                    onConfigChange(node.id, { ...(patch.size ? { size: patch.size } : {}), ...(patch.count ? { count: patch.count } : {}) });
+                                }}
+                            />
                             <CanvasImageSettingsPopover
                                 config={config}
                                 placement="topLeft"
