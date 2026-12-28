@@ -383,6 +383,8 @@ export function EditStudio({ ctx, onClose }: Props) {
     const elementsRef = useRef<Map<string, HTMLVideoElement | HTMLAudioElement>>(new Map());
     const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
     const currentVideoKeyRef = useRef<string | null>(null);
+    // 每个媒体元素上一次「明显跑偏后强制纠偏」的时间戳：播放中只做低频纠偏，避免每帧 seek 造成画面频闪
+    const mediaCorrectAtRef = useRef<Map<string, number>>(new Map());
     const playheadRef = useRef<HTMLDivElement | null>(null);
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const dragRef = useRef<DragInfo | null>(null);
@@ -557,11 +559,26 @@ export function EditStudio({ ctx, onClose }: Props) {
                     const start = videoClipStart(snapshot.clips, index);
                     const desired = clampNumber(clip.trimIn + (time - start), clip.trimIn, clip.trimIn + clip.duration);
                     if (isPlaying) {
-                        if (forceSeek || Math.abs(element.currentTime - desired) > 0.04) {
+                        if (forceSeek || element.paused) {
+                            // 起播 / 手动定位 / 切入新片段：一次性对齐到精确位置
                             try {
                                 element.currentTime = desired;
                             } catch {
                                 // 尚未加载元数据
+                            }
+                            mediaCorrectAtRef.current.delete(key);
+                        } else if (!element.seeking && Math.abs(element.currentTime - desired) > 0.35) {
+                            // 正常播放时以视频自身的播放进度为准（见 tick）；只有明显跑偏才纠偏，且 1.2s 内最多一次。
+                            // 不能每帧按墙钟 seek：视频会一直停在 seeking 状态，预览画面就会黑一下亮一下地频闪。
+                            const nowMs = performance.now();
+                            const lastCorrect = mediaCorrectAtRef.current.get(key) || 0;
+                            if (nowMs - lastCorrect > 1200) {
+                                mediaCorrectAtRef.current.set(key, nowMs);
+                                try {
+                                    element.currentTime = desired;
+                                } catch {
+                                    // 尚未加载元数据
+                                }
                             }
                         }
                         if (element.paused && element.src) {
@@ -601,11 +618,23 @@ export function EditStudio({ ctx, onClose }: Props) {
                 const desired = clampNumber(clip.trimIn + (time - clip.start), clip.trimIn, clip.trimIn + clip.duration);
                 if (isPlaying) {
                     if (activeAudio) {
-                        if (forceSeek || Math.abs(element.currentTime - desired) > 0.05) {
+                        if (forceSeek || element.paused) {
                             try {
                                 element.currentTime = desired;
                             } catch {
                                 // 尚未加载元数据
+                            }
+                            mediaCorrectAtRef.current.delete(key);
+                        } else if (!element.seeking && Math.abs(element.currentTime - desired) > 0.35) {
+                            const nowMs = performance.now();
+                            const lastCorrect = mediaCorrectAtRef.current.get(key) || 0;
+                            if (nowMs - lastCorrect > 1200) {
+                                mediaCorrectAtRef.current.set(key, nowMs);
+                                try {
+                                    element.currentTime = desired;
+                                } catch {
+                                    // 尚未加载元数据
+                                }
                             }
                         }
                         if (element.paused && element.src) {
@@ -649,12 +678,20 @@ export function EditStudio({ ctx, onClose }: Props) {
             canvas.width = size.width;
             canvas.height = size.height;
         }
-        ctx2d.fillStyle = snapshot.background || "#000000";
-        ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+        const paintBackground = () => {
+            ctx2d.fillStyle = snapshot.background || "#000000";
+            ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+        };
         const active = locateVideoClip(snapshot.clips, time);
-        if (!active) return;
+        if (!active) {
+            paintBackground();
+            return;
+        }
         const media = getEditMedia(snapshot, active.clip.mediaId);
-        if (!media) return;
+        if (!media) {
+            paintBackground();
+            return;
+        }
         if (media.kind === "image") {
             const imageKey = `${media.id}:${media.storageKey || ""}:${media.url || ""}`;
             let image = imageCacheRef.current.get(imageKey);
@@ -669,13 +706,18 @@ export function EditStudio({ ctx, onClose }: Props) {
                     if (url) img.src = url;
                 });
             }
-            if (image.complete && image.naturalWidth > 0) drawMediaFit(ctx2d, image, image.naturalWidth, image.naturalHeight, canvas.width, canvas.height, snapshot.fit);
+            if (image.complete && image.naturalWidth > 0) {
+                paintBackground();
+                drawMediaFit(ctx2d, image, image.naturalWidth, image.naturalHeight, canvas.width, canvas.height, snapshot.fit);
+            }
             return;
         }
         const element = elementsRef.current.get(`v:${active.clip.id}`) as HTMLVideoElement | undefined;
         if (element && element.readyState >= 2 && element.videoWidth > 0) {
+            paintBackground();
             drawMediaFit(ctx2d, element, element.videoWidth, element.videoHeight, canvas.width, canvas.height, snapshot.fit);
         }
+        // 视频帧还没解出来（切片段、seek 中）时保留上一帧画面，不要先刷黑底再画，否则会黑一下亮一下地闪
     }, []);
     renderFrameRef.current = renderFrame;
 
@@ -735,14 +777,31 @@ export function EditStudio({ ctx, onClose }: Props) {
         const tick = () => {
             if (!playingRef.current) return;
             const totalNow = editTotalDuration(stateRef.current);
-            const elapsed = (performance.now() - clockRef.current.wall) / 1000;
-            const raw = clockRef.current.time + elapsed;
-            const time = clampNumber(raw, 0, totalNow);
+            const nowMs = performance.now();
+            let raw = clockRef.current.time + (nowMs - clockRef.current.wall) / 1000;
+            let time = clampNumber(raw, 0, totalNow);
+            // 播放中若落在视频片段、且该 <video> 正在正常播放，则用视频的真实播放进度驱动时间线：
+            // 画面、播放头、声音由此天然对齐，也不需要再按墙钟去 seek 视频（那是预览频闪的根源）。
+            const snapshotNow = stateRef.current;
+            const activeNow = locateVideoClip(snapshotNow.clips, time);
+            if (activeNow) {
+                const element = elementsRef.current.get(`v:${activeNow.clip.id}`) as HTMLVideoElement | undefined;
+                if (element && !element.paused && !element.seeking && element.readyState >= 2 && element.videoWidth > 0) {
+                    const clipStart = videoClipStart(snapshotNow.clips, activeNow.index);
+                    const expected = activeNow.clip.trimIn + (time - clipStart);
+                    if (Math.abs(element.currentTime - expected) < 0.6) {
+                        const clipEnd = clipStart + activeNow.clip.duration;
+                        time = clampNumber(clipStart + (element.currentTime - activeNow.clip.trimIn), clipStart, clipEnd);
+                        raw = time;
+                        clockRef.current = { time, wall: nowMs };
+                    }
+                }
+            }
             currentTimeRef.current = time;
             if (playheadRef.current) playheadRef.current.style.left = `${time * ppsRef.current}px`;
             syncMediaAt(time, false);
             renderFrame(time);
-            const now = performance.now();
+            const now = nowMs;
             if (now - lastUi > 70 || raw >= totalNow) {
                 lastUi = now;
                 setCurrentTime(time);
@@ -800,6 +859,7 @@ export function EditStudio({ ctx, onClose }: Props) {
             element.load();
             element.remove();
             elementsRef.current.delete(key);
+            mediaCorrectAtRef.current.delete(key);
             if (currentVideoKeyRef.current === key) currentVideoKeyRef.current = null;
         }
     }, [state]);
