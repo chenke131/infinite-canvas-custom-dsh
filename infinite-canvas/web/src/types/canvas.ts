@@ -166,6 +166,7 @@ export type CanvasNodeMetadata = {
         transform?: { x: number; y?: number; z: number; rotation: number; scale: number };
     };
     director3d?: import("@/lib/canvas/director3d").Director3DState;
+    edit?: import("@/lib/canvas/edit-timeline").EditState;
 };
 
 export type CanvasNodeData = {

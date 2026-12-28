@@ -1,4 +1,4 @@
-import { Box, Clapperboard, Download, FileText, Group, Image as ImageIcon, Layers3, Music2, Settings2, Sparkles, Video } from "lucide-react";
+import { Box, Clapperboard, Download, FileText, Group, Image as ImageIcon, Layers3, Music2, Scissors, Settings2, Sparkles, Video } from "lucide-react";
 import { message } from "antd";
 import { saveAs } from "file-saver";
 
@@ -8,9 +8,11 @@ import { NODE_SPECS } from "@/constant/canvas";
 import { registerNodeDefinitions } from "@/lib/canvas/node-registry";
 import { MODEL3D_DEFAULT_SIZE, MODEL3D_NODE_TYPE, STAGE3D_DEFAULT_SIZE, STAGE3D_NODE_TYPE } from "@/lib/canvas/model3d";
 import { DIRECTOR3D_DEFAULT_SIZE, DIRECTOR3D_NODE_TYPE, createDirector3DState } from "@/lib/canvas/director3d";
+import { EDIT_DEFAULT_SIZE, EDIT_NODE_TYPE, createEditState } from "@/lib/canvas/edit-timeline";
 import { Model3DNodeContent } from "@/components/canvas/model3d-node-content";
 import { Stage3DNodeContent } from "@/components/canvas/stage-3d-node-content";
 import { Director3DNodeContent } from "@/components/canvas/director3d-node-content";
+import { EditNodeContent } from "@/components/canvas/edit-node-content";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import type { CanvasNodeDefinition, CanvasNodeResource } from "@/types/canvas-plugin";
 
@@ -93,6 +95,23 @@ const DIRECTOR3D_DEFINITION: CanvasNodeDefinition = {
     Content: Director3DNodeContent,
 };
 
+const EDIT_DEFINITION: CanvasNodeDefinition = {
+    type: EDIT_NODE_TYPE,
+    title: "剪辑预览",
+    description: "把视频/图片/音频排成时间线，导出 MP4 成片并回到画布",
+    icon: <Scissors className={iconClass} />,
+    defaultSize: EDIT_DEFAULT_SIZE,
+    defaultMetadata: { status: "idle", edit: createEditState() },
+    minimapColor: "#fb923c",
+    hasSourceHandle: false,
+    hidePanel: true,
+    Content: EditNodeContent,
+    resource: (node) => {
+        const exported = node.metadata?.edit?.lastExport;
+        return exported?.url ? { kind: "video", url: exported.url } : null;
+    },
+};
+
 const BUILTIN_DEFINITIONS: CanvasNodeDefinition[] = [
     { type: CanvasNodeType.Text, title: i18n.t("assets.kinds.text"), icon: <FileText className={iconClass} />, minimapColor: undefined, resource: builtinResource },
     { type: CanvasNodeType.Image, title: i18n.t("assets.kinds.image"), icon: <ImageIcon className={iconClass} />, minimapColor: "#10b981", keepAspectRatio: (node: CanvasNodeData) => !node.metadata?.freeResize, resource: builtinResource },
@@ -104,8 +123,9 @@ const BUILTIN_DEFINITIONS: CanvasNodeDefinition[] = [
     MODEL3D_DEFINITION,
     STAGE3D_DEFINITION,
     DIRECTOR3D_DEFINITION,
+    EDIT_DEFINITION,
 ].map((def) => {
-    if (def.type === MODEL3D_NODE_TYPE || def.type === STAGE3D_NODE_TYPE || def.type === DIRECTOR3D_NODE_TYPE) return def;
+    if (def.type === MODEL3D_NODE_TYPE || def.type === STAGE3D_NODE_TYPE || def.type === DIRECTOR3D_NODE_TYPE || def.type === EDIT_NODE_TYPE) return def;
     const spec = NODE_SPECS[def.type as CanvasNodeType];
     return { ...def, title: spec.title, defaultSize: { width: spec.width, height: spec.height }, defaultMetadata: spec.metadata };
 });

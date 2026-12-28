@@ -27,6 +27,7 @@ import { createResourceManager } from "./resources.js";
 import { createPromptOptimizer } from "./prompt-optimizer.js";
 import { reorderQwenEditFiles, reorderQwenEditPrompt, stripImageLabelPreamble } from "./qwen-edit.js";
 import { createVideoInterpolator } from "./video-interpolation.js";
+import { renderEdit } from "./edit-render.js";
 import { createPreviewHub } from "./preview-hub.js";
 import { absoluteTaskUrl } from "./public-url.js";
 import { createFreeWorkflowStore, applyFreeInputs } from "./free-workflows.js";
@@ -809,6 +810,11 @@ export async function createGatewayApp(overrides = {}) {
   const upload = multer({
     storage: createBoundedMemoryStorage(config.maxTotalUploadBytes),
     limits: { fileSize: config.maxUploadBytes, files: 12 },
+  });
+  // 画布剪辑导出：一条时间线可能包含几十个镜头和音频，单独放宽文件个数，其余预算与生成接口一致。
+  const editUpload = multer({
+    storage: createBoundedMemoryStorage(config.maxTotalUploadBytes),
+    limits: { fileSize: config.maxUploadBytes, files: 100 },
   });
 
   app.get("/health", async (_req, res) => {
@@ -2389,6 +2395,22 @@ export async function createGatewayApp(overrides = {}) {
     });
     logger.info(`video interpolate ${multiplier} queued ${task.id} ${req.id}`);
     res.json({ id: task.id, object: "video", status: "queued", progress: 0, created_at: Math.floor(Date.now() / 1000) });
+  });
+
+  app.post("/v1/edits/render", editUpload.any(), async (req, res) => {
+    const files = Array.isArray(req.files) ? req.files : [];
+    const buffers = new Map();
+    for (const file of files) {
+      const field = String(file?.fieldname || "");
+      if (field.startsWith("asset_")) buffers.set(field.slice(6), file.buffer);
+    }
+    const result = await renderEdit({ plan: req.body?.plan, buffers, config, logger });
+    res.setHeader("Content-Type", result.mimeType);
+    res.setHeader("Content-Length", String(result.buffer.length));
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Disposition", `inline; filename="canvas-edit-${Date.now()}.mp4"`);
+    res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, Content-Length");
+    res.end(result.buffer);
   });
 
   app.post("/v1/videos", upload.any(), async (req, res) => {
