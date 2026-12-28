@@ -14,6 +14,8 @@ type ImagePreset = {
     prompt: string;
     /** replace = 整段替换提示词；append = 追加到现有提示词（质感调节） */
     apply: "replace" | "append";
+    /** 是否以当前画面为起点，必须有参考图才有意义 */
+    needsReference?: boolean;
     size?: string;
     count?: number;
 };
@@ -68,6 +70,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
                 hint: "以当前画面为起点，推演下一瞬",
                 icon: <Clock3 className="size-4" />,
                 apply: "replace",
+                needsReference: true,
                 count: 1,
                 prompt: "以当前画面为起点，推演 3 秒之后自然发生的下一瞬间：保持同一场景、同一人物造型与服装、同一光线与镜头风格，只按现有动作趋势和物理惯性向前推进，不新增角色、不改变场景、不切换机位；单幅画面，写实电影质感。",
             },
@@ -77,6 +80,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
                 hint: "由当前画面倒推 5 秒前的前因",
                 icon: <Clock3 className="size-4" />,
                 apply: "replace",
+                needsReference: true,
                 count: 1,
                 prompt: "以当前画面为结果，倒推 5 秒之前发生的前一瞬间：保持同一场景、同一人物造型与服装、同一光线与镜头风格，只补足导致当前姿态与物件状态的前因动作，不新增角色、不改变场景、不切换机位；单幅画面，写实电影质感。",
             },
@@ -107,7 +111,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
 
 type CanvasImagePresetsPopoverProps = {
     prompt: string;
-    onApply: (patch: { prompt: string; size?: string; count?: number }) => void;
+    onApply: (patch: { prompt: string; size?: string; count?: number; needsReference?: boolean }) => void;
 };
 
 export function CanvasImagePresetsPopover({ prompt, onApply }: CanvasImagePresetsPopoverProps) {
@@ -140,7 +144,7 @@ export function CanvasImagePresetsPopover({ prompt, onApply }: CanvasImagePreset
     const applyPreset = (preset: ImagePreset) => {
         const current = prompt.trim();
         const nextPrompt = preset.apply === "append" && current && !current.includes(preset.prompt) ? `${current}\n${preset.prompt}` : preset.prompt;
-        onApply({ prompt: nextPrompt, size: preset.size, count: preset.count });
+        onApply({ prompt: nextPrompt, size: preset.size, count: preset.count, needsReference: preset.needsReference });
         setOpen(false);
     };
 

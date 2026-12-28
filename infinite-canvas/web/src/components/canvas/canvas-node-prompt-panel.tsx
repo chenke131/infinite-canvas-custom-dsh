@@ -4,7 +4,7 @@ import { Button, message, Modal, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
 import { BaseModelPicker, ModelPicker, WorkflowModelPicker } from "@/components/model-picker";
-import { channelModelOf, defaultConfig, modelImageInputs, modelOptionName, resolveModelForCapability, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
+import { channelModelOf, defaultConfig, modelImageInputs, modelOptionLabel, modelOptionName, resolveModelForCapability, selectableModelsByCapability, useConfigStore, useEffectiveConfig, workflowModelOptions, type AiConfig } from "@/stores/use-config-store";
 
 import { useCanvasTheme } from "@/lib/canvas/use-canvas-theme";
 import { onCanvasEvent } from "@/lib/canvas/canvas-event-bus";
@@ -32,6 +32,17 @@ import { STUDIO_ENTITY_KIND_LABEL } from "@/types/studio";
 import { createPortal } from "react-dom";
 
 export type CanvasNodeGenerationMode = CanvasGenerationMode;
+
+/** 找一个真正带图片输入口的图像模型，供连了参考图时自动从文生图切到图生图 */
+function findImageToImageModel(config: AiConfig): string | undefined {
+    const candidates = [...workflowModelOptions(config, "image"), ...selectableModelsByCapability(config, "image")];
+    const supportsImage = (value: string) => {
+        const inputs = modelImageInputs(config, value);
+        return typeof inputs === "number" && inputs > 0;
+    };
+    const preferred = candidates.find((value) => /h3-image|图生图/i.test(`${value} ${channelModelOf(config, value)?.model.label || ""}`) && supportsImage(value));
+    return preferred || candidates.find(supportsImage);
+}
 
 type CanvasNodePromptPanelProps = {
     node: CanvasNodeData;
@@ -613,7 +624,28 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
                                 prompt={draft}
                                 onApply={(patch) => {
                                     updatePrompt(patch.prompt);
-                                    onConfigChange(node.id, { ...(patch.size ? { size: patch.size } : {}), ...(patch.count ? { count: patch.count } : {}) });
+                                    const configPatch: Partial<CanvasNodeData["metadata"]> = {
+                                        ...(patch.size ? { size: patch.size } : {}),
+                                        ...(patch.count ? { count: patch.count } : {}),
+                                    };
+                                    const hasRefs = imageReferences.length > 0;
+                                    if (patch.needsReference && !hasRefs) {
+                                        message.info("该预设以当前画面为起点，请先连一张参考图再生成");
+                                    }
+                                    if (hasRefs) {
+                                        const inputs = modelImageInputs(config, config.model || config.imageModel);
+                                        if (inputs === 0) {
+                                            const i2iModel = findImageToImageModel(config);
+                                            if (i2iModel) {
+                                                configPatch.model = i2iModel;
+                                                if (String(config.imageMode || "") === "t2i") configPatch.imageMode = "edit";
+                                                message.success(`已连参考图，自动切换到图生图模型：${modelOptionLabel(config, i2iModel)}`);
+                                            } else {
+                                                message.warning("当前模型不支持图生图，请手动选择支持图生图的模型");
+                                            }
+                                        }
+                                    }
+                                    onConfigChange(node.id, configPatch);
                                 }}
                             />
                             <CanvasImageSettingsPopover
