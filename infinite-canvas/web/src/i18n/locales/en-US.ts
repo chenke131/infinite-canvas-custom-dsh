@@ -317,7 +317,7 @@ export default {
         },
         export: { defaultProjectName: "Infinite Canvas", defaultNodesName: "Canvas elements", item: "Element" },
         createMenu: {
-            fromNode: "Generate from this node", close: "Close", text: "Generate text", textDescription: "Scripts, ad copy, and brand content", image: "Generate image", video: "Generate video", audio: "Audio reference", config: "Configuration node", configDescription: "Model, size, count, and input order", plugins: "Plugins", select: "Select a node",
+            fromNode: "Generate from this node", fromNodes: "Generate from {{count}} selected nodes", close: "Close", text: "Generate text", textDescription: "Scripts, ad copy, and brand content", image: "Generate image", video: "Generate video", audio: "Audio reference", config: "Configuration node", configDescription: "Model, size, count, and input order", plugins: "Plugins", select: "Select a node",
         },
         superResolve: {
             title: "AI super resolution",

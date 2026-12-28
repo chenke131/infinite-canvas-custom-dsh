@@ -221,6 +221,8 @@ export type CanvasAssistantSession = {
 export type ConnectionHandle = {
     nodeId: string;
     handleType: "source" | "target";
+    /** 框选批量连线时参与连线的全部源节点 ID（首元素为锚点 nodeId） */
+    nodeIds?: string[];
 };
 
 export type SelectionBox = {

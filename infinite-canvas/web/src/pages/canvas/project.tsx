@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent as ReactChangeEvent, DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Box, ChevronLeft, ChevronRight, Group, Mountain, Video } from "lucide-react";
+import { Box, ChevronLeft, ChevronRight, Group, Mountain, Plus, Video } from "lucide-react";
 import { saveAs } from "file-saver";
 import { useTranslation } from "react-i18next";
 
@@ -71,7 +71,7 @@ import { fetchAvailableLoras } from "@/services/api/loras";
 import { applyNodeConfigPatch, audioMetadata, buildAudioGenerationMetadata, buildImageGenerationMetadata, createCanvasNode, imageMetadata, removeBatchImage, videoMetadata } from "@/lib/canvas/canvas-node-factory";
 import { recallNodeSettings } from "@/lib/canvas/node-settings-memory";
 import { MODEL3D_DEFAULT_SIZE, MODEL3D_NODE_TYPE, STAGE3D_DEFAULT_SIZE, STAGE3D_NODE_TYPE } from "@/lib/canvas/model3d";
-import { applyGroupSelection, applyUngroupSelection, canGroupSelectedNodes, canUngroupSelectedNodes, collectGroupMemberNodes, findContainingGroupId, findGroupDropTarget, focusViewportForNode, getConnectionTargetAnchor, getGroupWrapRect, normalizeConnection, snapNodesIntoGroup } from "@/lib/canvas/canvas-node-geometry";
+import { applyGroupSelection, applyUngroupSelection, canGroupSelectedNodes, canUngroupSelectedNodes, collectGroupMemberNodes, findContainingGroupId, findGroupDropTarget, focusViewportForNode, getConnectionTargetAnchor, getGroupWrapRect, nodeBounds, normalizeConnection, snapNodesIntoGroup } from "@/lib/canvas/canvas-node-geometry";
 import {
     audioExtension,
     buildAngleLabel,
@@ -952,18 +952,18 @@ function InfiniteCanvasPage() {
 
     const connectNodes = useCallback(
         (current: ConnectionHandle, targetNodeId: string) => {
-            if (current.nodeId === targetNodeId) return;
-
-            const connection = normalizeConnection(current.nodeId, targetNodeId, nodesRef.current, current.handleType);
-            if (!connection) {
+            const sourceIds = current.nodeIds?.length ? current.nodeIds : [current.nodeId];
+            const nextConnections = sourceIds.flatMap((sourceId) => {
+                const connection = normalizeConnection(sourceId, targetNodeId, nodesRef.current, current.handleType);
+                if (!connection) return [];
+                const exists = connectionsRef.current.some((conn) => conn.fromNodeId === connection.fromNodeId && conn.toNodeId === connection.toNodeId);
+                return exists ? [] : [connection];
+            });
+            if (!nextConnections.length) {
                 message.warning(t("canvas.projectPage.configConnection"));
                 return;
             }
-            const { fromNodeId, toNodeId } = connection;
-            const exists = connectionsRef.current.some((conn) => conn.fromNodeId === fromNodeId && conn.toNodeId === toNodeId);
-            if (!exists) {
-                setConnections((prev) => [...prev, { id: `conn-${Date.now()}`, fromNodeId, toNodeId }]);
-            }
+            setConnections((prev) => [...prev, ...nextConnections.map((connection) => ({ id: nanoid(), ...connection }))]);
             setContextMenu(null);
         },
         [message, t],
@@ -974,16 +974,21 @@ function InfiniteCanvasPage() {
             const metadata = type === CanvasNodeType.Config ? { model: effectiveConfig.imageModel || effectiveConfig.model, size: effectiveConfig.size, count: getGenerationCount(effectiveConfig.canvasImageCount || effectiveConfig.count), ...(recallNodeSettings(type) || {}) } : undefined;
             const newNode = createCanvasNode(type, pending.position, metadata);
             const insertBefore = Boolean(getNodeDefinition(type)?.insertBefore);
+            const sourceIds = pending.connection.nodeIds?.length ? pending.connection.nodeIds : [pending.connection.nodeId];
+            const nextNodes = [...nodesRef.current, newNode];
             // 注入型插件（如 LoRA 卡）应位于当前节点上游，而不是把当前节点当作它的上游。
-            const connection = insertBefore
-                ? normalizeConnection(newNode.id, pending.connection.nodeId, [...nodesRef.current, newNode], "source")
-                : normalizeConnection(pending.connection.nodeId, newNode.id, [...nodesRef.current, newNode], pending.connection.handleType);
-            if (!connection) {
+            const connections = sourceIds.flatMap((sourceId) => {
+                const connection = insertBefore
+                    ? normalizeConnection(newNode.id, sourceId, nextNodes, "source")
+                    : normalizeConnection(sourceId, newNode.id, nextNodes, pending.connection.handleType);
+                return connection ? [connection] : [];
+            });
+            if (!connections.length) {
                 message.warning(t("canvas.projectPage.configConnection"));
                 return;
             }
             setNodes((prev) => [...prev, newNode]);
-            setConnections((prev) => [...prev, { id: nanoid(), ...connection }]);
+            setConnections((prev) => [...prev, ...connections.map((connection) => ({ id: nanoid(), ...connection }))]);
             setSelectedNodeIds(new Set([newNode.id]));
             setSelectedConnectionId(null);
             if (insertBefore || (type !== CanvasNodeType.Text && type !== CanvasNodeType.Audio && (type !== CanvasNodeType.Config || CONFIG_COMPOSER_ENABLED))) setDialogNodeId(newNode.id);
@@ -1020,7 +1025,8 @@ function InfiniteCanvasPage() {
 
                     if (!hitsHandle && !hitsInside && !hitsExpanded) return;
                     isNearNode = true;
-                    if (node.id === current.nodeId || !normalizeConnection(current.nodeId, node.id, nodesRef.current, current.handleType)) return;
+                    const sourceIds = current.nodeIds?.length ? current.nodeIds : [current.nodeId];
+                    if (sourceIds.includes(node.id) || !sourceIds.some((sourceId) => normalizeConnection(sourceId, node.id, nodesRef.current, current.handleType))) return;
 
                     const priority = hitsInside ? 0 : hitsHandle ? 1 : 2;
                     if (priority < bestPriority) {
@@ -1102,6 +1108,24 @@ function InfiniteCanvasPage() {
     };
     const hasMultipleSelectedNodes = selectedNodeIds.size > 1;
     const selectedNodes = useMemo(() => nodes.filter((node) => selectedNodeIds.has(node.id)), [nodes, selectedNodeIds]);
+    const multiConnectSourceIds = useMemo(
+        () =>
+            selectedNodes
+                .filter((node) => node.type !== CanvasNodeType.Group && node.type !== CanvasNodeType.Config && (getNodeDefinition(node.type)?.hasSourceHandle ?? true))
+                .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+                .map((node) => node.id),
+        [selectedNodes],
+    );
+    const multiSelectionBounds = useMemo(
+        () => (!selectionBox && !referencePickerNodeId && multiConnectSourceIds.length > 1 ? nodeBounds(selectedNodes.filter((node) => multiConnectSourceIds.includes(node.id))) : null),
+        [multiConnectSourceIds, referencePickerNodeId, selectedNodes, selectionBox],
+    );
+    const multiConnectSourceNodes = useMemo(() => {
+        const ids = connectingParams?.nodeIds;
+        if (!ids?.length) return undefined;
+        const byId = new Map(nodes.map((node) => [node.id, node]));
+        return ids.map((id) => byId.get(id)).filter((node): node is CanvasNodeData => Boolean(node));
+    }, [connectingParams?.nodeIds, nodes]);
     const selectedVideoNodes = selectedNodes.filter((node) => node.type === CanvasNodeType.Video && Boolean(node.metadata?.content));
     const selectedMediaNodes = selectedNodes.filter((node) => (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video) && Boolean(node.metadata?.content));
     const canBatchDownloadSelection = selectedMediaNodes.length >= 2;
@@ -2120,6 +2144,21 @@ function InfiniteCanvasPage() {
             setSelectedConnectionId(null);
         },
         [screenToCanvas, setConnecting],
+    );
+
+    const handleMultiConnectStart = useCallback(
+        (event: ReactMouseEvent) => {
+            if (event.button !== 0) return;
+            event.stopPropagation();
+            event.preventDefault();
+            if (multiConnectSourceIds.length < 2) return;
+            setMouseWorld(screenToCanvas(event.clientX, event.clientY));
+            setConnecting({ nodeId: multiConnectSourceIds[0], handleType: "source", nodeIds: multiConnectSourceIds });
+            connectionTargetNodeIdRef.current = null;
+            setConnectionTargetNodeId(null);
+            setSelectedConnectionId(null);
+        },
+        [multiConnectSourceIds, screenToCanvas, setConnecting],
     );
 
     const handleNodeResize = useCallback((nodeId: string, width: number, height: number, position?: Position) => {
@@ -4834,7 +4873,7 @@ function InfiniteCanvasPage() {
                                 }}
                             />
                         ))}
-                        {connectingParams ? <ActiveConnectionPath node={nodeById.get(connectingParams.nodeId)} handle={connectingParams} mouseWorld={mouseWorld} target={connectionTargetNodeId ? nodeById.get(connectionTargetNodeId) : undefined} /> : null}
+                        {connectingParams ? <ActiveConnectionPath node={nodeById.get(connectingParams.nodeId)} handle={connectingParams} mouseWorld={mouseWorld} target={connectionTargetNodeId ? nodeById.get(connectionTargetNodeId) : undefined} sourceNodes={multiConnectSourceNodes} /> : null}
                     </svg>
 
                     {visibleNodes.map((node) => (
@@ -4883,6 +4922,30 @@ function InfiniteCanvasPage() {
                         />
                     ))}
 
+                    {multiSelectionBounds ? (
+                        <div
+                            className="pointer-events-none absolute z-[90] rounded-xl"
+                            style={{
+                                left: multiSelectionBounds.left - 16,
+                                top: multiSelectionBounds.top - 16,
+                                width: multiSelectionBounds.right - multiSelectionBounds.left + 32,
+                                height: multiSelectionBounds.bottom - multiSelectionBounds.top + 32,
+                                border: `1px dashed ${theme.canvas.selectionStroke}`,
+                            }}
+                        >
+                            <button
+                                type="button"
+                                title={`批量连线：拖出后 ${multiConnectSourceIds.length} 张选中卡片同时连向目标`}
+                                aria-label="框选批量连线"
+                                data-multi-connect-handle=""
+                                className="pointer-events-auto absolute right-0 top-1/2 grid size-9 -translate-y-1/2 translate-x-1/2 cursor-crosshair place-items-center rounded-full"
+                                style={{ background: theme.node.panel, border: `1.5px solid ${theme.node.activeStroke}`, color: theme.node.activeStroke, boxShadow: `0 0 0 4px ${theme.canvas.background}88` }}
+                                onMouseDown={handleMultiConnectStart}
+                            >
+                                <Plus className="size-4" />
+                            </button>
+                        </div>
+                    ) : null}
                     {selectionBox ? (
                         <svg
                             className="pointer-events-none absolute z-[100] overflow-visible"

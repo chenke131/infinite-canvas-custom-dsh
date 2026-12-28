@@ -115,7 +115,7 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
     const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
         const target = event.target instanceof Element ? event.target : null;
         if (target?.closest(OVERLAY_SELECTOR)) return;
-        if (target?.closest("[data-connection-create-menu]")) return;
+        if (target?.closest("[data-connection-create-menu],[data-multi-connect-handle]")) return;
         const isBackgroundClick = !target?.closest("[data-node-id],[data-connection-id]");
         const temporaryTool = event.ctrlKey || isSpacePressed;
         const activeTool = temporaryTool ? (tool === "select" ? "pan" : "select") : tool;
