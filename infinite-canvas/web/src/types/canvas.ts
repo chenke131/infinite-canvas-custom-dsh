@@ -165,6 +165,7 @@ export type CanvasNodeMetadata = {
         characters?: Array<{ id?: string; url: string; filename?: string; bytes?: number; transform?: { x: number; y?: number; z: number; rotation: number; scale: number } }>;
         transform?: { x: number; y?: number; z: number; rotation: number; scale: number };
     };
+    director3d?: import("@/lib/canvas/director3d").Director3DState;
 };
 
 export type CanvasNodeData = {
