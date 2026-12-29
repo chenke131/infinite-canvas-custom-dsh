@@ -8,6 +8,7 @@ import { getImageBlob } from "@/services/image-storage";
 import type { StudioEntity, StudioShot, StudioVideoOverrides } from "@/types/studio";
 
 import { orderedShotEntities, shotEntityMatchIssues } from "./studio-to-canvas";
+import { shotVoiceKeys } from "./studio-roster";
 import { stripEntityBlocks } from "./entity-mentions";
 
 /** 本机网关（画布渠道也指到这里） */
@@ -214,10 +215,12 @@ export async function generateShotVideo(input: {
 
     const audios: { name: string; blob: Blob }[] = [];
     const voiceFlags: boolean[] = [];
-    for (const entity of ordered) {
+    const voiceKeys = shotVoiceKeys(shot, entities);
+    for (const [index, entity] of ordered.entries()) {
         let ok = false;
-        if (entity.voiceKey) {
-            const blob = await getMediaBlob(entity.voiceKey);
+        const voiceKey = voiceKeys[index];
+        if (voiceKey) {
+            const blob = await getMediaBlob(voiceKey);
             if (blob) {
                 audios.push({ name: `${entity.name || "voice"}.${extOf(blob, "wav")}`, blob });
                 ok = true;
@@ -227,7 +230,9 @@ export async function generateShotVideo(input: {
     }
 
     // 卡片块（【人物·X】…）不该出现在正文里，直出前再切一次
-    const prompt = rebindForDirect(stripEntityBlocks(shot.text), keep, voiceFlags);
+    // 已跑通的导入段按原样提交，不重编号、不删无卡主体行
+    const cleanText = stripEntityBlocks(shot.text);
+    const prompt = shot.preservePrompt ? cleanText : rebindForDirect(cleanText, keep, voiceFlags);
     const images: { name: string; blob: Blob }[] = [];
     imageBlobs.forEach((blob, index) => {
         if (!blob) return;

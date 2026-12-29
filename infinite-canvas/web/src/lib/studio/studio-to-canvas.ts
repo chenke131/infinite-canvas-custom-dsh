@@ -69,7 +69,7 @@ export function rebindReferences(text: string, keepSubject: boolean[], voiceOk?:
 }
 
 /** 本次出词绑定的卡，顺序就是 Subject 1..N 的顺序（裁决在 studio-roster） */
-import { orderedShotEntities, shotEntityMatchIssues } from "./studio-roster";
+import { orderedShotEntities, shotEntityMatchIssues, shotVoiceKeys } from "./studio-roster";
 import { stripEntityBlocks } from "./entity-mentions";
 export { orderedShotEntities, shotEntityMatchIssues };
 
@@ -110,11 +110,15 @@ export async function sendShotToCanvas(input: {
     if (matchIssues.length) throw new Error(matchIssues.join("\n"));
 
 
-    // 音色文件是否就位：有 voiceKey 才算，提示词里对应的 <Audio N> 才保留
-    const voiceOk = ordered.map((entity) => Boolean(entity.voiceKey));
+    // 音色文件是否就位：外部导入段按【挂音】锁定的槽位，其余沿用卡片自带音色
+    const voiceKeys = shotVoiceKeys(shot, entities);
+    const voiceOk = voiceKeys.map(Boolean);
 
     // 正文里若混进了卡片块（【人物·阿星】…），在这里再切一次：送出去的提示词只能是六段式本体
-    const { text: prompt, dropped } = rebindReferences(stripEntityBlocks(text), keepSubject, voiceOk);
+    // 已跑通的导入段按原样提交，不重编号、不删无卡主体行
+    const cleanText = stripEntityBlocks(text);
+    const rebound = shot.preservePrompt ? { text: cleanText, dropped: [] } : rebindReferences(cleanText, keepSubject, voiceOk);
+    const { text: prompt, dropped } = rebound;
     const pictures = keepSubject.filter(Boolean).length;
 
     // 落在现有内容右侧，别盖住已有节点
@@ -157,15 +161,16 @@ export async function sendShotToCanvas(input: {
     let audios = 0;
     for (let index = 0; index < ordered.length; index += 1) {
         const entity = ordered[index];
-        if (!entity.voiceKey) continue;
-        const audioUrl = await resolveMediaUrl(entity.voiceKey, "");
+        const voiceKey = voiceKeys[index];
+        if (!voiceKey) continue;
+        const audioUrl = await resolveMediaUrl(voiceKey, "");
         if (!audioUrl) continue;
         const audioNode = createCanvasNode(
             CanvasNodeType.Audio,
             { x: 0, y: 0 },
             {
                 content: audioUrl,
-                storageKey: entity.voiceKey,
+                storageKey: voiceKey,
                 status: "success",
                 mimeType: "audio/mpeg",
             },

@@ -138,9 +138,23 @@ export type SubjectMatch = {
  * 人物/道具槽对不上就留空，由闸门报错回手动绑卡，绝不拿库内第一张同类卡顶上——
  * 那正是「正文写老人、图挂壮汉」的原始成因。
  */
-export function promptSubjectCardMatches(prompt: string, entities: StudioEntity[]): SubjectMatch[] {
+export function promptSubjectCardMatches(
+    prompt: string,
+    entities: StudioEntity[],
+    shot?: Pick<StudioShot, "cardIdsBySlot">,
+): SubjectMatch[] {
     const lines = subjectLines(prompt);
     if (!lines.length) return [];
+
+    // 外部导入的已跑通提示词：段与段之间同一 <Subject N> 可能指不同资产，
+    // 用导入时按【挂图】锁定的槽位表直接对号，不走全局名字/编号猜测。
+    if (shot?.cardIdsBySlot?.length) {
+        const byId = new Map(entities.map((entity) => [entity.id, entity]));
+        return lines.map(({ line, no }, index) => {
+            const entity = byId.get(shot.cardIdsBySlot?.[index] || "") ?? null;
+            return { no, line, entity, matched: Boolean(entity), candidates: entity ? [entity] : [] };
+        });
+    }
 
     const used = new Set<string>();
     const matches: SubjectMatch[] = [];
@@ -211,10 +225,23 @@ export function assetRosterText(entities: StudioEntity[]): string {
  * 只按 entityIds 旧顺序排，正文里号和卡一换位，参考图就整段错配。
  * 对不上的槽位不进结果（不顶位），未命中项由 shotEntityMatchIssues 报出来。
  */
-export function promptSubjectCards(prompt: string, entities: StudioEntity[]): StudioEntity[] {
-    return promptSubjectCardMatches(prompt, entities)
+export function promptSubjectCards(
+    prompt: string,
+    entities: StudioEntity[],
+    shot?: Pick<StudioShot, "cardIdsBySlot">,
+): StudioEntity[] {
+    return promptSubjectCardMatches(prompt, entities, shot)
         .filter((match) => match.entity)
         .map((match) => match.entity as StudioEntity);
+}
+
+/** 按本段槽位读取音色：外部导入段优先用【挂音】锁定的音色，其余沿用卡片自带音色 */
+export function shotVoiceKeys(shot: StudioShot, entities: StudioEntity[]): (string | undefined)[] {
+    const ordered = orderedShotEntities(shot, entities);
+    return ordered.map((entity, index) => {
+        const key = shot.voiceKeys?.[index];
+        return key !== undefined ? key : entity.voiceKey;
+    });
 }
 
 /**
@@ -222,10 +249,12 @@ export function promptSubjectCards(prompt: string, entities: StudioEntity[]): St
  * 直出 / 送画布前在这里拦住，避免错配参考图一路带到出片。
  */
 export function shotEntityMatchIssues(shot: StudioShot, entities: StudioEntity[]): string[] {
-    const matches = promptSubjectCardMatches(shot.text || "", entities);
+    const matches = promptSubjectCardMatches(shot.text || "", entities, shot);
     const issues: string[] = [];
     for (const match of matches) {
         if (match.matched) continue;
+        // 已跑通的导入段：没有【挂图】卡槽位的 <Subject N> 是纯文字主体（如龙套老大爷），按原文保留，不当错配
+        if (shot.preservePrompt && shot.cardIdsBySlot?.length) continue;
         const candidates = match.candidates.map((card) => card.name).join("、") || "（库里没有同类卡）";
         const excerpt = match.line.length > 80 ? `${match.line.slice(0, 80)}…` : match.line;
         issues.push(
@@ -262,7 +291,7 @@ export function orderedShotEntities(shot: StudioShot, entities: StudioEntity[]) 
     // entityIds 里多出来、正文没写到的卡接在后面，留给对号闸门拦。
     // 正文已经占了人物号时，旧 entityIds 里残留、又对不上任何 Subject 号的人物卡是失效旧绑卡，
     // 不再兜底挂上——否则重建资产后旧 id 残留，会把错的人物参考图又带回本段。
-    const fromPrompt = promptSubjectCards(shot.text, entities);
+    const fromPrompt = promptSubjectCards(shot.text, entities, shot);
     if (fromPrompt.length) {
         // 正文写了几号主体就挂几张卡，顺序照正文的号序（=<Picture N> 的号序）。
         // 正文没写到的场景卡不再硬挂、也不再把场景顶到第 1 位：新模板里场景图走首帧槽位，

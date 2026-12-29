@@ -2413,6 +2413,55 @@ export async function createGatewayApp(overrides = {}) {
     res.end(result.buffer);
   });
 
+  // 读取本机现成资产目录（图片/音频），供工作台导入已跑通的分镜提示词时按文件名对号挂图。
+  // 只允许本机回环访问，禁止目录穿越与符号链接逃逸，单文件上限 50MB。
+  const LOCAL_ASSET_EXT = new Set([".png", ".jpg", ".jpeg", ".webp", ".wav", ".mp3"]);
+  const LOCAL_ASSET_MIME = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+    ".wav": "audio/wav", ".mp3": "audio/mpeg",
+  };
+  function localAssetDir(req) {
+    if (config.allowRemote) throw new HttpError("远程模式不支持读取本机资产目录", { status: 400, code: "local_assets_remote_disabled" });
+    const remote = String(req.socket?.remoteAddress || "");
+    if (!/^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(remote)) {
+      throw new HttpError("仅允许本机访问资产目录", { status: 403, code: "local_assets_forbidden" });
+    }
+    const raw = String(req.query?.dir || "");
+    if (!raw.trim()) throw new HttpError("缺少 dir 参数", { status: 400, code: "local_assets_dir_required" });
+    const dir = path.resolve(raw);
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+      throw new HttpError(`目录不存在：${dir}`, { status: 404, code: "local_assets_dir_missing" });
+    }
+    return dir;
+  }
+  app.get("/api/local-assets/list", (req, res) => {
+    const dir = localAssetDir(req);
+    const files = fs.readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && LOCAL_ASSET_EXT.has(path.extname(entry.name).toLowerCase()))
+      .map((entry) => {
+        const stat = fs.statSync(path.join(dir, entry.name));
+        return { name: entry.name, size: stat.size, mime: LOCAL_ASSET_MIME[path.extname(entry.name).toLowerCase()] };
+      })
+      .filter((entry) => entry.size > 0 && entry.size <= 50 * 1024 * 1024)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    res.json({ ok: true, dir, files });
+  });
+  app.get("/api/local-assets/file", (req, res) => {
+    const dir = localAssetDir(req);
+    const name = String(req.query?.name || "");
+    if (!name || name !== path.basename(name) || /[\\/]/.test(name) || !LOCAL_ASSET_EXT.has(path.extname(name).toLowerCase())) {
+      throw new HttpError("非法文件名", { status: 400, code: "local_assets_bad_name" });
+    }
+    const file = path.resolve(dir, name);
+    if (!file.startsWith(dir + path.sep)) throw new HttpError("禁止目录穿越", { status: 403, code: "local_assets_traversal" });
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size > 50 * 1024 * 1024) throw new HttpError("文件不存在或超过 50MB", { status: 400, code: "local_assets_bad_file" });
+    res.setHeader("Content-Type", LOCAL_ASSET_MIME[path.extname(name).toLowerCase()]);
+    res.setHeader("Content-Length", String(stat.size));
+    res.setHeader("Cache-Control", "no-store");
+    res.sendFile(file);
+  });
+
   app.post("/v1/videos", upload.any(), async (req, res) => {
     await reloadRegistryAndSnapshot();
     const body = req.body || {};

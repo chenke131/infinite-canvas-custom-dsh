@@ -5,11 +5,14 @@ import { nanoid } from "nanoid";
 import { StudioDirectorFlow } from "@/components/studio/studio-director-flow";
 import { StudioEntityCard } from "@/components/studio/studio-entity-card";
 import { StudioEntityEditor } from "@/components/studio/studio-entity-editor";
+import { StudioPromptImport } from "@/components/studio/studio-prompt-import";
 import { StudioStoryboard } from "@/components/studio/studio-storyboard";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { sanitizeLookStyle, splitScenes } from "@/lib/studio/studio-extract";
 import { loadDirectorManifest, runDirectorStep, SEGMENT_OUTPUT_SECONDS } from "@/lib/studio/director-flow";
 import { readScriptFile, SCRIPT_FILE_ACCEPT, scriptFormatLabel } from "@/lib/studio/script-import";
+import { collectPromptFiles, parsePromptFile, type ParsedPromptFile } from "@/lib/studio/prompt-file-import";
+import type { PromptAssetBundle } from "@/lib/studio/prompt-import-assets";
 import { resolveSkill } from "@/lib/studio/skills";
 import { ENTITY_SHEET_VERSION, generateEntityImage } from "@/lib/studio/studio-generate";
 import { fetchModelParams, type StudioModelParam } from "@/lib/studio/studio-model-params";
@@ -64,6 +67,13 @@ const TAB_STAGE: Record<StudioTab, string> = {
     output: "出片",
 };
 
+/** 已跑通《太极》资产文件名 → 设定卡中文名（只影响界面显示，正文和图片本体一字不动） */
+const PROMPT_ASSET_NAMES: Record<string, string> = {
+    SC_JKK: "清晨乡道路口", PR_Car: "银灰旧轿车", HU_Diugou: "丢狗城里人", PR_BoxFull: "完好纸箱",
+    CH_Taiji: "小太极", SC_HC: "旱厕墙根", CH_Laoer: "老二", CH_Xd1: "小弟一", CH_Xd2: "小弟二",
+    SC_HLJ: "黑龙家院门", HU_Linju: "邻居", SC_XD: "乡道", PR_BoxBroken: "破纸箱", SC_QT: "桥头",
+};
+
 export default function StudioPage() {
     const { id = "" } = useParams();
     const navigate = useNavigate();
@@ -96,6 +106,7 @@ export default function StudioPage() {
     const [paramQuery, setParamQuery] = useState("");
     const [preview, setPreview] = useState<{ url: string; name: string } | null>(null);
     const [voiceDraft, setVoiceDraft] = useState<{ entity: StudioEntity; line: string; instruction: string; error: string; busy: boolean } | null>(null);
+    const [importOpen, setImportOpen] = useState(false);
 
     const studioRef = useRef(studio);
     const syncedRef = useRef("");
@@ -482,6 +493,73 @@ export default function StudioPage() {
         window.alert(`已导入 ${shots.length} 段到「送画布 · 生视频」：选中任意段即可「送画布」或「直出视频（本段）」。`);
     }, [persist]);
 
+    // 外部已跑通提示词导入：按【挂图】锁槽位，保住正文与续接/硬切一键可用
+    const handleImportPromptFile = useCallback((parsed: ParsedPromptFile, assets: PromptAssetBundle) => {
+        const prev = studioRef.current;
+        const fileNames = collectPromptFiles(parsed).pictures;
+        const now = new Date().toISOString();
+        const cardsByFile = new Map<string, StudioEntity>();
+        for (const file of fileNames) {
+            const key = assets.images[file];
+            if (!key) continue;
+            const stem = file.replace(/\.[^.]+$/, "");
+            const kind: StudioEntityKind = /^SC_/i.test(stem) ? "scene" : /^PR_/i.test(stem) ? "prop" : "character";
+            const name = PROMPT_ASSET_NAMES[stem] || stem;
+            cardsByFile.set(file, {
+                id: nanoid(),
+                kind,
+                name,
+                aliases: [file, stem],
+                sourceText: "",
+                prompt: "",
+                fields: [],
+                coverImage: key,
+                status: "done",
+                sheetVer: ENTITY_SHEET_VERSION,
+                images: [],
+                createdAt: now,
+                updatedAt: now,
+            });
+        }
+        const entities = [...cardsByFile.values()];
+        let sceneIndex = 0;
+        const shots: StudioShot[] = parsed.segments.map((seg, index) => {
+            if (seg.cutKind === "cut") sceneIndex += 1;
+            const cardIdsBySlot = seg.pictures.map((pic) => cardsByFile.get(pic.file)?.id || "");
+            const audioOwner = new Map<number, number>();
+            for (const match of seg.text.matchAll(/^<Audio\s+(\d+)> is the voice-timbre reference for <Subject\s+(\d+)> \(S\d+\)/gm)) {
+                audioOwner.set(Number(match[1]), Number(match[2]));
+            }
+            const voiceKeys = seg.pictures.map((pic) => {
+                const audioNo = [...audioOwner.entries()].find(([, subjectNo]) => subjectNo === pic.no)?.[0];
+                const file = audioNo ? seg.audios.find((item) => item.no === audioNo)?.file : undefined;
+                return file ? assets.audios[file] : undefined;
+            });
+            const entityIds = [...new Set(cardIdsBySlot.filter(Boolean))];
+            return {
+                id: nanoid(),
+                no: `S${String(index + 1).padStart(2, "0")}`,
+                duration: seg.duration,
+                text: seg.text,
+                title: `${seg.no} ${seg.title}`,
+                entityIds,
+                entityNames: entityIds.map((eid) => entities.find((entity) => entity.id === eid)?.name || "").filter(Boolean),
+                sceneIndex,
+                cutKind: seg.cutKind,
+                cardIdsBySlot,
+                voiceKeys,
+                preservePrompt: true,
+                status: "written",
+            };
+        });
+        if ((prev.shots.length || prev.entities.length) && !window.confirm(`将用导入的 ${shots.length} 段、${entities.length} 张设定卡替换当前 ${prev.shots.length} 段、${prev.entities.length} 张卡，继续？`)) return;
+        persist({ ...prev, entities, shots });
+        setImportOpen(false);
+        setTab("output");
+        const missing = assets.missing.length ? `；缺 ${assets.missing.length} 个文件：${assets.missing.slice(0, 4).join("、")}` : "";
+        window.alert(`已导入 ${shots.length} 段、${entities.length} 张资产卡（续接 ${shots.filter((s) => s.cutKind === "continue").length} 段 / 硬切 ${shots.filter((s) => s.cutKind === "cut").length} 段）${missing}`);
+    }, [persist]);
+
     // 本地现成图片上传：直接当资产图，不重新生成
     const handleUploadCover = useCallback((entity: StudioEntity) => {
         coverTargetRef.current = entity;
@@ -820,6 +898,15 @@ export default function StudioPage() {
                     })}
                 </div>
                 <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
+                    <button
+                        type="button"
+                        data-testid="studio-import-prompts"
+                        onClick={() => setImportOpen(true)}
+                        style={{ ...buttonBase, padding: "0 10px", borderColor: "#34d399", color: "#34d399", flex: "none" }}
+                        title="导入已跑通的 H3 六段式提示词 TXT，并按【挂图】自动挂本机资产图"
+                    >
+                        导入提示词
+                    </button>
                     <span style={{ fontSize: 11, color: theme.node.faint }}>
                         人物 {counts.character} · 场景 {counts.scene} · 道具 {counts.prop}
                     </span>
@@ -1053,6 +1140,10 @@ export default function StudioPage() {
             ) : null}
 
             <StudioEntityEditor entity={editing} theme={theme} style={studio.style} look={studio.directorLook} onClose={() => setEditing(null)} onGenerate={handleGenerate} onPatch={patchEntity} />
+
+            {importOpen ? (
+                <StudioPromptImport theme={theme} onClose={() => setImportOpen(false)} onImport={handleImportPromptFile} />
+            ) : null}
 
             {voiceDraft ? (
                 <div

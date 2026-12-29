@@ -78,6 +78,12 @@ export type StudioShot = {
     detail?: string;
     /** 段间接续判定（导入编译稿时自动写入）：continue=续接上一段 latent；cut=硬切起头（换场/同场硬切） */
     cutKind?: "continue" | "cut";
+    /** 外部导入的已跑通提示词：按正文 <Subject N> 槽位锁定的设定卡 id，避免同号在不同段指代不同资产时串位 */
+    cardIdsBySlot?: string[];
+    /** 按正文 <Subject N> 槽位对应的音色 storageKey（空位＝该段这一主体不挂音色） */
+    voiceKeys?: (string | undefined)[];
+    /** 外部导入的已跑通提示词：正文与参考图按原样提交，不重编号、不删无卡主体行 */
+    preservePrompt?: boolean;
     /** planned = 只有段表；written = 已出六段式正文 */
     status?: "planned" | "written";
 };
