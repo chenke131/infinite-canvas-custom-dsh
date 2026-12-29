@@ -1119,7 +1119,7 @@ export default function StudioPage() {
                     <div style={{ height: 260, flex: "none", borderBottom: border, overflow: "hidden" }}>
                         {directorPane(["compile"], { showPresets: true, height: "auto", hideInput: true, roster: assetRosterText(studio.entities), onImportSegments: handleImportCompiledSegments })}
                     </div>
-                    <div style={{ flex: 1, minHeight: 0 }}>{storyboard("shots", true)}</div>
+                    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{storyboard("shots", true)}</div>
                 </div>
             ) : null}
 
@@ -1135,7 +1135,7 @@ export default function StudioPage() {
                             </button>
                         </div>
                     ) : null}
-                    <div style={{ flex: 1, minHeight: 0 }}>{storyboard("output", true)}</div>
+                    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{storyboard("output", true)}</div>
                 </div>
             ) : null}
 

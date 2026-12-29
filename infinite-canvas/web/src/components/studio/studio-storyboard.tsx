@@ -22,6 +22,7 @@ import { auditStoryboard, type StudioAuditReport } from "@/lib/studio/studio-aud
 import { StudioParamMatrix } from "@/components/studio/studio-param-matrix";
 import type { ParamSnapshot } from "@/lib/studio/param-matrix";
 import { generateShotVideo } from "@/lib/studio/studio-direct-video";
+import { shotVoiceKeys } from "@/lib/studio/studio-roster";
 import { orderedShotEntities } from "@/lib/studio/studio-to-canvas";
 import { SEGMENT_OUTPUT_SECONDS } from "@/lib/studio/director-flow";
 import { resolveMediaUrl } from "@/services/file-storage";
@@ -1134,7 +1135,7 @@ export function StudioStoryboard({ stage = "shots", hideLegacyShotsTools, shots,
             ordered,
             total: ordered.length,
             images: ordered.filter((entity) => Boolean(entity.coverImage)).length,
-            voices: ordered.filter((entity) => Boolean(entity.voiceKey)).length,
+            voices: shotVoiceKeys(selected, entities).filter(Boolean).length,
         };
     }, [selected, entities]);
 
